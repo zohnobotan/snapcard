@@ -902,8 +902,14 @@
             ocrLoading.classList.remove('hidden');
             try {
                 const base64Data = dataUrl.split(',')[1];
-                const prompt = `この名刺画像から文字情報と、名刺の紙そのものの4つの角の正規化座標（0〜1000）をJSONで返してください。
-文字が斜めにデザインされていても、座標は「名刺の紙の四隅」を返してください。
+                const prompt = `この画像から名刺の文字情報と、名刺の紙そのものの4つの角の正規化座標（画像左上を0,0、右下を1000,1000とする座標）をJSONで返してください。
+
+【重要：四隅座標（corners）のルール】
+- 周囲の背景（机、床、手、他の物体、黒い余白など）は絶対に含めないでください。
+- 名刺の紙の外周の4つの角（左上・右上・右下・左下）を正確に検出してください。
+- 画像全体を囲む (0,0)-(1000,1000) をそのまま返さないでください。
+- 文字が斜めにデザインされていても、座標は「名刺の紙の四隅」を返してください。
+
 必ず以下のJSON形式のみを出力してください。
 {
   "name": "氏名",
@@ -914,10 +920,10 @@
   "address": "住所",
   "notes": "",
   "corners": {
-    "topLeft": {"x": 0, "y": 0},
-    "topRight": {"x": 1000, "y": 0},
-    "bottomRight": {"x": 1000, "y": 1000},
-    "bottomLeft": {"x": 0, "y": 1000}
+    "topLeft": {"x": 220, "y": 310},
+    "topRight": {"x": 780, "y": 300},
+    "bottomRight": {"x": 790, "y": 650},
+    "bottomLeft": {"x": 210, "y": 660}
   }
 }`;
 
@@ -960,12 +966,25 @@
                 if (parsed.notes) document.getElementById('inputNotes').value = parsed.notes;
 
                 if (parsed.corners) {
+                    const c = parsed.corners;
+                    const isWholeImage =
+                        c.topLeft && c.bottomRight &&
+                        c.topLeft.x <= 5 && c.topLeft.y <= 5 &&
+                        c.bottomRight.x >= 995 && c.bottomRight.y >= 995;
+
                     const warped = await warpBusinessCard(dataUrl, parsed.corners);
                     currentBaseImageDataUrl = warped;
                     currentPreviewDataUrl = warped;
                     previewImage.src = warped;
+
+                    if (isWholeImage) {
+                        showToast('文字は読み取りましたが、名刺の枠をうまく検出できませんでした');
+                    } else {
+                        showToast('名刺の切り抜き・傾き補正と読み取りが完了しました');
+                    }
+                } else {
+                    showToast('名刺の読み取りが完了しました');
                 }
-                showToast('名刺の読み取りと補正が完了しました');
             } catch (err) {
                 console.error(err);
                 showToast(err.message || '読み取りが失敗しました。APIキーや通信をご確認ください');
