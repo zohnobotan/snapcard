@@ -288,12 +288,19 @@
             </div>
             <div class="p-5 space-y-3">
                 <p class="text-xs text-slate-600 leading-relaxed">
-                    GitHub Pages等の外部公開環境でAI名刺読み取りを使用するには、Google AI Studioで取得したご自身のGemini APIキーを入力してください。キーはお使いのブラウザ内のみに保存されます。
+                    Google AI Studioで取得したGemini APIキーを保存すると、次回以降も入力不要でAI読み取りが使えます。キーはお使いのブラウザ内（IndexedDB / localStorage）のみに保存されます。
                 </p>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Gemini APIキー</label>
                     <input id="apiKeyInput" type="password" placeholder="AIzaSy..."
                         class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div class="flex items-center justify-between pt-1">
+                    <span id="apiKeyStatus" class="text-[11px] text-slate-500"></span>
+                    <button id="clearApiKeyBtn" type="button"
+                        class="text-xs text-rose-600 hover:text-rose-700 hover:underline">
+                        保存済みキーを削除
+                    </button>
                 </div>
             </div>
             <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
@@ -312,12 +319,15 @@
     <script>
         // ===== 設定・状態管理 =====
         const DB_NAME = 'SnapCardDB';
-        const DB_VERSION = 1;
+        const DB_VERSION = 2;
         const STORE_NAME = 'cards';
+        const SETTINGS_STORE_NAME = 'settings';
         const LEGACY_LS_KEY = 'snapcard_items_v1';
         const API_KEY_STORAGE = 'snapcard_gemini_api_key';
+        const API_KEY_SETTING_ID = 'gemini_api_key';
 
         let cards = [];
+        let cachedApiKey = '';
         let sortField = 'company'; // 初期表示：会社順
         let sortOrder = 'desc';    // 初期表示：降順
 
@@ -363,6 +373,8 @@
         const apiSettingsModal = document.getElementById('apiSettingsModal');
         const closeApiSettingsBtn = document.getElementById('closeApiSettingsBtn');
         const apiKeyInput = document.getElementById('apiKeyInput');
+        const apiKeyStatus = document.getElementById('apiKeyStatus');
+        const clearApiKeyBtn = document.getElementById('clearApiKeyBtn');
         const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
         const toastEl = document.getElementById('toast');
 
@@ -374,6 +386,9 @@
                     const db = e.target.result;
                     if (!db.objectStoreNames.contains(STORE_NAME)) {
                         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains(SETTINGS_STORE_NAME)) {
+                        db.createObjectStore(SETTINGS_STORE_NAME, { keyPath: 'key' });
                     }
                 };
                 req.onsuccess = () => resolve(req.result);
@@ -412,20 +427,110 @@
             });
         }
 
-        // 旧 localStorage データがあれば初回のみ自動移行
+        // 旧 localStorage データがあれば IndexedDB に一度だけ移行する
         async function migrateFromLocalStorageIfNeeded() {
-            const raw = localStorage.getItem(LEGACY_LS_KEY);
-            if (!raw) return;
             try {
-                const legacyCards = JSON.parse(raw);
-                if (Array.isArray(legacyCards) && legacyCards.length > 0) {
-                    for (const c of legacyCards) {
-                        await putCardToDB(c);
+                const raw = localStorage.getItem(LEGACY_LS_KEY);
+                if (!raw) return;
+
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed) || parsed.length === 0) {
+                    localStorage.removeItem(LEGACY_LS_KEY);
+                    return;
+                }
+
+                const existingCards = await loadAllCardsFromDB();
+                const existingIds = new Set(existingCards.map(c => c.id));
+
+                for (const item of parsed) {
+                    if (!item || typeof item !== 'object') continue;
+                    const normalizedCard = {
+                        id: item.id || ('card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+                        name: item.name || '',
+                        lastNameKana: item.lastNameKana || '',
+                        firstNameKana: item.firstNameKana || '',
+                        company: item.company || '',
+                        title: item.title || '',
+                        email: item.email || '',
+                        phone: item.phone || '',
+                        address: item.address || '',
+                        notes: item.notes || '',
+                        image: item.image || '',
+                        createdAt: item.createdAt || Date.now()
+                    };
+                    if (!existingIds.has(normalizedCard.id)) {
+                        await putCardToDB(normalizedCard);
+                        existingIds.add(normalizedCard.id);
                     }
                 }
+
                 localStorage.removeItem(LEGACY_LS_KEY);
-            } catch (e) {
-                console.warn('localStorage移行スキップ:', e);
+            } catch (err) {
+                console.warn('localStorageからの移行をスキップしました:', err);
+            }
+        }
+
+        // APIキーの永続保存（IndexedDB + localStorage 併用で消えにくくする）
+        async function loadSavedApiKey() {
+            let key = '';
+            try {
+                const db = await openDB();
+                key = await new Promise((resolve) => {
+                    const tx = db.transaction(SETTINGS_STORE_NAME, 'readonly');
+                    const req = tx.objectStore(SETTINGS_STORE_NAME).get(API_KEY_SETTING_ID);
+                    req.onsuccess = () => resolve(req.result?.value || '');
+                    req.onerror = () => resolve('');
+                });
+            } catch (_) {}
+
+            if (!key) {
+                try {
+                    key = localStorage.getItem(API_KEY_STORAGE) || '';
+                } catch (_) {}
+            }
+
+            key = key.trim();
+            cachedApiKey = key;
+            if (key) {
+                try { localStorage.setItem(API_KEY_STORAGE, key); } catch (_) {}
+            }
+            return key;
+        }
+
+        async function saveApiKeyToStorage(key) {
+            const trimmed = (key || '').trim();
+            cachedApiKey = trimmed;
+            try {
+                if (trimmed) {
+                    localStorage.setItem(API_KEY_STORAGE, trimmed);
+                } else {
+                    localStorage.removeItem(API_KEY_STORAGE);
+                }
+            } catch (_) {}
+
+            const db = await openDB();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(SETTINGS_STORE_NAME, 'readwrite');
+                const store = tx.objectStore(SETTINGS_STORE_NAME);
+                if (trimmed) {
+                    store.put({ key: API_KEY_SETTING_ID, value: trimmed });
+                } else {
+                    store.delete(API_KEY_SETTING_ID);
+                }
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        function updateApiKeyStatusUI() {
+            if (!apiKeyStatus) return;
+            if (cachedApiKey) {
+                const masked = cachedApiKey.length > 8
+                    ? `${cachedApiKey.slice(0, 6)}...${cachedApiKey.slice(-4)}`
+                    : '設定済み';
+                apiKeyStatus.textContent = `保存済み: ${masked}`;
+            } else {
+                apiKeyStatus.textContent = '未保存';
             }
         }
 
@@ -446,6 +551,10 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        function normalizeNameNoSpace(name = '') {
+            return String(name).replace(/[\s\u3000]+/g, '').trim();
         }
 
         // ===== 一覧描画（1行表示） =====
@@ -625,8 +734,9 @@
         cardForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const id = document.getElementById('cardId').value;
-            const name = document.getElementById('inputName').value.trim();
+            const name = normalizeNameNoSpace(document.getElementById('inputName').value);
             if (!name) return;
+            document.getElementById('inputName').value = name;
 
             const existing = id ? cards.find(c => c.id === id) : null;
             const cardData = {
@@ -868,7 +978,7 @@
 
         // ===== Gemini API OCR＆四隅検出 =====
         async function runOcrAndAutoCrop(dataUrl) {
-            const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+            const apiKey = (cachedApiKey || await loadSavedApiKey() || '').trim();
             if (!apiKey) {
                 showToast('右上の歯車アイコンからGemini APIキーを設定してください');
                 return;
@@ -884,6 +994,7 @@
 
 【重要：フリガナ（lastNameKana / firstNameKana）のルール】
 - 全角カタカナで出力してください。
+- 氏名（name）には半角・全角スペースを含めず、詰めて出力してください（例：「名　刺　太　郎」→「名刺太郎」、「嶋　宏治」→「嶋宏治」）。
 - 「嶋　宏治」のように苗字と名前の間に空白がある場合は、lastNameKana="シマ", firstNameKana="コウジ" のように分けてください。
 - 「名　刺　太　郎」のようにすべての文字の間に空白がある場合は、全体を苗字として扱い、lastNameKana="メイシタロウ", firstNameKana="" としてください。
 - 空白がない場合も、明らかに苗字と名前が判断できれば分け、判断できない場合は全体を lastNameKana に入れて firstNameKana は空にしてください。
@@ -908,36 +1019,86 @@
 }`;
 
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-                const res = await fetch(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{
-                            parts: [
-                                { text: prompt },
-                                { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
-                            ]
-                        }],
-                        generationConfig: {
-                            responseMimeType: 'application/json'
-                        }
-                    })
-                });
+                const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash-lite'];
+                const requestPayload = {
+                    contents: [{
+                        parts: [
+                            { text: prompt },
+                            { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: 'application/json'
+                    }
+                };
 
-                if (!res.ok) {
-                    let errDetail = '';
-                    try {
-                        const errJson = await res.json();
-                        errDetail = errJson?.error?.message || '';
-                    } catch (_) {}
-                    console.error('Gemini API詳細エラー:', res.status, errDetail);
-                    throw new Error(`APIエラー (${res.status})${errDetail ? ': ' + errDetail : ''}`);
+                const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+                let res = null;
+                let lastError = null;
+
+                for (const model of modelsToTry) {
+                    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                    const maxRetries = 3;
+
+                    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+                        try {
+                            res = await fetch(endpoint, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(requestPayload)
+                            });
+
+                            if (res.ok) {
+                                lastError = null;
+                                break;
+                            }
+
+                            let errDetail = '';
+                            try {
+                                const errJson = await res.json();
+                                errDetail = errJson?.error?.message || '';
+                            } catch (_) {}
+
+                            lastError = new Error(`APIエラー (${res.status})${errDetail ? ': ' + errDetail : ''}`);
+                            console.error(`Gemini API詳細エラー [${model}, 試行${attempt}/${maxRetries}]:`, res.status, errDetail);
+
+                            // 503（高負荷）や429（レート制限）は指数バックオフで再試行
+                            if ((res.status === 503 || res.status === 429) && attempt < maxRetries) {
+                                const waitMs = 1200 * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 400);
+                                showToast(`サーバーが混み合っています。再試行中... (${attempt}/${maxRetries})`);
+                                await sleep(waitMs);
+                                continue;
+                            }
+
+                            // 503/404の場合は次のフォールバックモデルを試す
+                            if (res.status === 503 || res.status === 404) {
+                                res = null;
+                                break;
+                            }
+
+                            throw lastError;
+                        } catch (fetchErr) {
+                            if (fetchErr === lastError) throw fetchErr;
+                            lastError = fetchErr;
+                            if (attempt < maxRetries) {
+                                const waitMs = 1200 * Math.pow(2, attempt - 1);
+                                await sleep(waitMs);
+                            }
+                        }
+                    }
+
+                    if (res && res.ok) break;
                 }
+
+                if (!res || !res.ok) {
+                    throw lastError || new Error('APIエラー (503): サーバーが混み合っています。時間をおいて再度お試しください。');
+                }
+
                 const json = await res.json();
                 const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
                 const parsed = JSON.parse(text);
 
-                if (parsed.name) document.getElementById('inputName').value = parsed.name;
+                if (parsed.name) document.getElementById('inputName').value = normalizeNameNoSpace(parsed.name);
                 if (parsed.lastNameKana) document.getElementById('inputLastNameKana').value = parsed.lastNameKana;
                 if (parsed.firstNameKana) document.getElementById('inputFirstNameKana').value = parsed.firstNameKana;
                 if (parsed.company) document.getElementById('inputCompany').value = parsed.company;
@@ -1000,29 +1161,10 @@
         cancelModalBtn.addEventListener('click', closeModal);
         searchInput.addEventListener('input', renderCards);
 
-        document.querySelectorAll('.sort-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                sortField = btn.dataset.sort;
-                document.querySelectorAll('.sort-btn').forEach(b => {
-                    b.classList.remove('bg-white', 'text-brand-700', 'shadow-sm');
-                    b.classList.add('text-slate-600');
-                });
-                btn.classList.add('bg-white', 'text-brand-700', 'shadow-sm');
-                btn.classList.remove('text-slate-600');
-                renderCards();
-            });
-        });
-
-        sortOrderBtn.addEventListener('click', () => {
-            sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
-            sortOrderLabel.textContent = sortOrder === 'asc' ? '昇順' : '降順';
-            sortOrderIcon.setAttribute('data-lucide', sortOrder === 'asc' ? 'arrow-up' : 'arrow-down');
-            lucide.createIcons();
-            renderCards();
-        });
-
-        openApiSettingsBtn.addEventListener('click', () => {
-            apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) || '';
+        openApiSettingsBtn.addEventListener('click', async () => {
+            const key = await loadSavedApiKey();
+            apiKeyInput.value = key;
+            updateApiKeyStatusUI();
             apiSettingsModal.classList.remove('hidden');
             apiSettingsModal.classList.add('flex');
         });
@@ -1030,11 +1172,28 @@
             apiSettingsModal.classList.add('hidden');
             apiSettingsModal.classList.remove('flex');
         });
-        saveApiKeyBtn.addEventListener('click', () => {
-            localStorage.setItem(API_KEY_STORAGE, apiKeyInput.value.trim());
-            apiSettingsModal.classList.add('hidden');
-            apiSettingsModal.classList.remove('flex');
-            showToast('APIキーを保存しました');
+        clearApiKeyBtn.addEventListener('click', async () => {
+            try {
+                await saveApiKeyToStorage('');
+                apiKeyInput.value = '';
+                updateApiKeyStatusUI();
+                showToast('保存済みAPIキーを削除しました');
+            } catch (e) {
+                console.error(e);
+                showToast('APIキーの削除に失敗しました');
+            }
+        });
+        saveApiKeyBtn.addEventListener('click', async () => {
+            try {
+                await saveApiKeyToStorage(apiKeyInput.value);
+                updateApiKeyStatusUI();
+                apiSettingsModal.classList.add('hidden');
+                apiSettingsModal.classList.remove('flex');
+                showToast('APIキーを保存しました（次回以降も入力不要です）');
+            } catch (e) {
+                console.error(e);
+                showToast('APIキーの保存に失敗しました');
+            }
         });
 
         // ===== 初期化 =====
@@ -1042,11 +1201,13 @@
             lucide.createIcons();
             try {
                 await migrateFromLocalStorageIfNeeded();
+                await loadSavedApiKey();
                 cards = await loadAllCardsFromDB();
             } catch (e) {
                 console.error('DB読み込みエラー:', e);
                 cards = [];
             }
+            updateApiKeyStatusUI();
             renderCards();
         }
         init();
