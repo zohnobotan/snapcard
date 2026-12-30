@@ -150,7 +150,7 @@
         <!-- シャッターバー -->
         <div class="h-28 bg-black/80 flex items-center justify-center gap-8 z-10">
             <button id="capturePhotoBtn" type="button"
-                class="w-18 h-18 w-[72px] h-[72px] rounded-full border-4 border-white flex items-center justify-center active:scale-95 transition-transform"
+                class="w-[72px] h-[72px] rounded-full border-4 border-white flex items-center justify-center active:scale-95 transition-transform"
                 title="撮影">
                 <span class="w-[56px] h-[56px] rounded-full bg-white block"></span>
             </button>
@@ -185,21 +185,14 @@
                     <input id="imageFileInput" type="file" accept="image/*" class="hidden">
                 </div>
 
-                <!-- プレビュー＆補正コントロール -->
+                <!-- プレビュー -->
                 <div id="previewContainer" class="hidden space-y-2">
                     <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center min-h-[160px] max-h-[260px]">
                         <img id="previewImage" src="" alt="名刺プレビュー" class="max-h-[250px] w-auto object-contain">
                         <div id="ocrLoading" class="hidden absolute inset-0 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2">
-                            <div class="w-7 h-7 border-3 border-brand-600 border-t-transparent rounded-full animate-spin" style="border-width: 3px;"></div>
+                            <div class="w-7 h-7 border-brand-600 border-t-transparent rounded-full animate-spin" style="border-width: 3px;"></div>
                             <span class="text-xs font-medium text-brand-700">AIで傾き補正＆文字を読み取り中...</span>
                         </div>
-                    </div>
-                    <!-- 手動微調整ボタン -->
-                    <div class="flex flex-wrap items-center justify-center gap-1.5">
-                        <button type="button" id="rotateLeft1Btn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">↺ -1°</button>
-                        <button type="button" id="rotateRight1Btn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">↻ +1°</button>
-                        <button type="button" id="rotate90Btn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">90°回転</button>
-                        <button type="button" id="resetImageBtn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">元に戻す</button>
                     </div>
                 </div>
 
@@ -329,9 +322,9 @@
         let sortOrder = 'desc';    // 初期表示：降順
 
         let mediaStream = null;
-        let currentBaseImageDataUrl = ''; // AI補正後または撮影直後の基準画像
-        let currentOriginalImageDataUrl = ''; // 元画像（リセット用）
-        let currentPreviewDataUrl = ''; // 実際に保存される画像
+        let currentBaseImageDataUrl = '';
+        let currentOriginalImageDataUrl = '';
+        let currentPreviewDataUrl = '';
 
         // ===== DOM要素 =====
         const cardListEl = document.getElementById('cardList');
@@ -360,10 +353,6 @@
         const previewContainer = document.getElementById('previewContainer');
         const previewImage = document.getElementById('previewImage');
         const ocrLoading = document.getElementById('ocrLoading');
-        const rotateLeft1Btn = document.getElementById('rotateLeft1Btn');
-        const rotateRight1Btn = document.getElementById('rotateRight1Btn');
-        const rotate90Btn = document.getElementById('rotate90Btn');
-        const resetImageBtn = document.getElementById('resetImageBtn');
 
         const lightboxModal = document.getElementById('lightboxModal');
         const lightboxImage = document.getElementById('lightboxImage');
@@ -760,45 +749,8 @@
             runOcrAndAutoCrop(dataUrl);
         }
 
-        // ===== 手動回転・リセット =====
-        function rotateImage(deg) {
-            if (!currentPreviewDataUrl) return;
-            const img = new Image();
-            img.onload = () => {
-                const rad = (deg * Math.PI) / 180;
-                const sin = Math.abs(Math.sin(rad));
-                const cos = Math.abs(Math.cos(rad));
-                const w = img.width;
-                const h = img.height;
-                const nw = Math.round(w * cos + h * sin);
-                const nh = Math.round(w * sin + h * cos);
-                const canvas = document.createElement('canvas');
-                canvas.width = nw;
-                canvas.height = nh;
-                const ctx = canvas.getContext('2d');
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, nw, nh);
-                ctx.translate(nw / 2, nh / 2);
-                ctx.rotate(rad);
-                ctx.drawImage(img, -w / 2, -h / 2);
-                currentPreviewDataUrl = canvas.toDataURL('image/jpeg', 0.82);
-                previewImage.src = currentPreviewDataUrl;
-            };
-            img.src = currentPreviewDataUrl;
-        }
-
-        rotateLeft1Btn.addEventListener('click', () => rotateImage(-1));
-        rotateRight1Btn.addEventListener('click', () => rotateImage(1));
-        rotate90Btn.addEventListener('click', () => rotateImage(90));
-        resetImageBtn.addEventListener('click', () => {
-            if (!currentOriginalImageDataUrl) return;
-            currentPreviewDataUrl = currentOriginalImageDataUrl;
-            previewImage.src = currentOriginalImageDataUrl;
-        });
-
         // ===== 射影変換（横長・縦長の向きを自動維持して名刺サイズにトリミング） =====
         function computeHomography(src, dst) {
-            // 8x8連立一次方程式をガウス消去法で解く（dst -> src の逆変換行列）
             const A = [];
             const b = [];
             for (let i = 0; i < 4; i++) {
@@ -925,6 +877,11 @@
             ocrLoading.classList.remove('hidden');
             try {
                 const base64Data = dataUrl.split(',')[1];
+                const prompt = `この名刺画像から情報を抽出し、あわせて名刺の紙の4つの角（corners）の正規化座標（0〜1000）を正確に検出してください。
+【重要：四隅（corners）のルール】
+- 背景（机・床・余白など）は絶対に含めず、名刺の紙自体のフチの4つの角の座標のみを返してください。
+- 画像全体の角（0,0 や 1000,1000）ではなく、名刺が写っている範囲の四隅を正確に特定してください。
+
 【重要：フリガナ（lastNameKana / firstNameKana）のルール】
 - 全角カタカナで出力してください。
 - 「嶋　宏治」のように苗字と名前の間に空白がある場合は、lastNameKana="シマ", firstNameKana="コウジ" のように分けてください。
