@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapCard - AI名刺管理アプリ</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* カスタムスクロールバーと微細なアニメーション */
+        body {
+            background-color: #f8fafc;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .card-hover {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+        }
+        /* カメラプレビューのミラーリング解除（背面カメラ想定） */
+        #cameraVideo {
+            object-fit: cover;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+                    <i data-lucide="credit-card" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">SnapCard</h1>
+                    <p class="text-[11px] text-slate-500 mt-0.5 hidden sm:block">AI名刺スキャン＆管理</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="exportCsvBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors" title="CSV形式でエクスポート">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>CSV出力</span>
+                </button>
+                <button id="openAddModalBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-all active:scale-95">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    <span>名刺を追加</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <!-- 検索・統計バー -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div class="relative flex-1 max-w-md">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="searchInput" placeholder="名前、会社名、役職、メモで検索..." 
+                    class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm">
+            </div>
+            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+                <!-- ソート切り替えボタン -->
+                <div class="flex items-center gap-1.5">
+                    <div class="inline-flex items-center p-1 bg-slate-200/70 rounded-xl" role="group" aria-label="並び替え">
+                        <button type="button" data-sort="created" class="sort-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-600 hover:text-slate-900">登録順</button>
+                        <button type="button" data-sort="company" class="sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm">会社順</button>
+                        <button type="button" data-sort="name" class="sort-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-600 hover:text-slate-900">名前順</button>
+                    </div>
+                    <button type="button" id="sortOrderBtn" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition-colors" title="昇順・降順を切り替え">
+                        <i id="sortOrderIcon" data-lucide="arrow-down" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        <span id="sortOrderLabel">降順</span>
+                    </button>
+                </div>
+                <span class="text-sm text-slate-500 font-medium whitespace-nowrap">
+                    登録件数: <strong id="cardCount" class="text-slate-900">0</strong> 件
+                </span>
+                <button id="exportCsvMobileBtn" class="sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> CSV
+                </button>
+            </div>
+        </div>
+
+        <!-- 名刺一覧グリッド -->
+        <div id="cardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- JSで動的に描画 -->
+        </div>
+
+        <!-- 空の状態 (Empty State) -->
+        <div id="emptyState" class="hidden text-center py-20 px-4">
+            <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="scan-line" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-base font-semibold text-slate-900">名刺がまだ登録されていません</h3>
+            <p class="text-sm text-slate-500 mt-1 max-w-sm mx-auto">右上の「名刺を追加」ボタンからカメラで撮影するか、画像をアップロードしてAIで自動読み取りを始めましょう。</p>
+            <button onclick="document.getElementById('openAddModalBtn').click()" class="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-colors">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+                最初の名刺を登録
+            </button>
+        </div>
+    </main>
+
+    <!-- 名刺追加・編集モーダル -->
+    <div id="cardModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+            <!-- モーダルヘッダー -->
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
+                <h2 id="modalTitle" class="text-lg font-bold text-slate-900">名刺をスキャン・登録</h2>
+                <button id="closeModalBtn" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- モーダルボディ -->
+            <div class="p-5 overflow-y-auto space-y-5 flex-1">
+                <!-- 画像取得エリア (カメラ / アップロード) -->
+                <div class="space-y-3">
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" id="startCameraBtn" class="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition-colors">
+                            <i data-lucide="camera" class="w-4 h-4"></i>
+                            カメラで撮影
+                        </button>
+                        <label class="flex-1 min-w-[140px] cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition-colors">
+                            <i data-lucide="upload" class="w-4 h-4"></i>
+                            画像を選択
+                            <input type="file" id="imageFileInput" accept="image/*" capture="environment" class="hidden">
+                        </label>
+                    </div>
+
+                    <!-- カメラプレビューコンテナ -->
+                    <div id="cameraContainer" class="hidden relative rounded-xl overflow-hidden bg-black aspect-[16/10]">
+                        <video id="cameraVideo" autoplay playsinline class="w-full h-full"></video>
+                        <div class="absolute inset-0 border-2 border-white/40 rounded-xl m-4 pointer-events-none"></div>
+                        <div class="absolute bottom-3 inset-x-0 flex justify-center gap-3">
+                            <button type="button" id="capturePhotoBtn" class="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-lg flex items-center gap-2">
+                                <i data-lucide="aperture" class="w-4 h-4"></i> 撮影する
+                            </button>
+                            <button type="button" id="stopCameraBtn" class="px-4 py-2 rounded-full bg-white/90 hover:bg-white text-slate-800 text-sm font-medium shadow-lg">
+                                閉じる
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 撮影・選択済み画像プレビュー & AI解析状態 -->
+                    <div id="previewContainer" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                        <img id="cardImagePreview" src="" alt="名刺プレビュー" class="w-full max-h-56 object-contain mx-auto">
+                        <div id="aiLoadingOverlay" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
+                            <div class="w-8 h-8 border-4 border-white/30 border-t-white rounded-full animate-spin mb-3"></div>
+                            <p class="text-sm font-semibold">AIが名刺の文字を読み取っています...</p>
+                        </div>
+                        <button type="button" id="removeImageBtn" class="absolute top-2 right-2 p-1.5 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 transition-colors" title="画像を削除">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <canvas id="captureCanvas" class="hidden"></canvas>
+                </div>
+
+                <!-- 入力フォーム -->
+                <form id="cardForm" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <input type="hidden" id="editCardId">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">氏名 <span class="text-rose-500">*</span></label>
+                        <input type="text" id="fieldName" required placeholder="山田 太郎" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">会社名</label>
+                        <input type="text" id="fieldCompany" placeholder="株式会社サンプル" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">部署・役職</label>
+                        <input type="text" id="fieldTitle" placeholder="営業部 部長" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">メールアドレス</label>
+                        <input type="email" id="fieldEmail" placeholder="taro@example.com" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">電話番号</label>
+                        <input type="tel" id="fieldPhone" placeholder="03-1234-5678" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Webサイト</label>
+                        <input type="text" id="fieldWebsite" placeholder="https://example.com" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">住所</label>
+                        <input type="text" id="fieldAddress" placeholder="東京都渋谷区..." class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">メモ（出会った場所など）</label>
+                        <textarea id="fieldMemo" rows="2" placeholder="展示会で挨拶、来週フォローアップ予定" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"></textarea>
+                    </div>
+                </form>
+            </div>
+
+            <!-- モーダルフッター -->
+            <div class="px-5 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-3">
+                <button type="button" id="cancelModalBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70 transition-colors">
+                    キャンセル
+                </button>
+                <button type="submit" form="cardForm" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-colors">
+                    保存する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 (alert()の代わり) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-all duration-300 translate-y-2 flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+        <span id="toastMessage">メッセージ</span>
+    </div>
+
+    <script>
+        // --- 状態管理 ---
+        const STORAGE_KEY = 'snapcard_business_cards_v1';
+        let cards = [];
+        let currentSort = 'company'; // 'created' | 'company' | 'name'（標準: 会社順）
+        let sortOrder = 'desc';      // 'asc' | 'desc'（標準: 降順）
+        let currentImageDataUrl = '';
+        let mediaStream = null;
+
+        // DOM要素
+        const cardsGrid = document.getElementById('cardsGrid');
+        const emptyState = document.getElementById('emptyState');
+        const cardCount = document.getElementById('cardCount');
+        const searchInput = document.getElementById('searchInput');
+        const cardModal = document.getElementById('cardModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const cardForm = document.getElementById('cardForm');
+        const cameraContainer = document.getElementById('cameraContainer');
+        const cameraVideo = document.getElementById('cameraVideo');
+        const captureCanvas = document.getElementById('captureCanvas');
+        const previewContainer = document.getElementById('previewContainer');
+        const cardImagePreview = document.getElementById('cardImagePreview');
+        const aiLoadingOverlay = document.getElementById('aiLoadingOverlay');
+
+        // 初期化
+        window.addEventListener('DOMContentLoaded', () => {
+            loadCards();
+            renderCards();
+            lucide.createIcons();
+        });
+
+        // --- トースト通知 ---
+        function showToast(message, duration = 3000) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMessage');
+            toastMsg.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+            }, duration);
+        }
+
+        // --- データ永続化 (localStorage) ---
+        function loadCards() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    cards = JSON.parse(raw);
+                } else {
+                    // 初回用サンプルデータ
+                    cards = [{
+                        id: 'sample-1',
+                        name: '佐藤 健一',
+                        company: 'テクノロジー株式会社',
+                        title: 'プロダクト開発部 リードエンジニア',
+                        email: 'k.sato@example-tech.jp',
+                        phone: '03-5555-0199',
+                        website: 'https://example-tech.jp',
+                        address: '東京都港区六本木1-2-3',
+                        memo: 'サンプル名刺データです。自由に編集・削除できます。',
+                        image: '',
+                        createdAt: new Date().toISOString()
+                    }];
+                    saveCards();
+                }
+            } catch (e) {
+                console.error('読み込みエラー:', e);
+                cards = [];
+            }
+        }
+
+        function saveCards() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+            } catch (e) {
+                showToast('保存容量の上限に達した可能性があります。不要な名刺を削除してください。');
+            }
+        }
+
+        // --- 一覧描画 ---
+        function renderCards() {
+            const query = searchInput.value.trim().toLowerCase();
+            const filtered = cards.filter(c => {
+                if (!query) return true;
+                return [c.name, c.company, c.title, c.email, c.phone, c.address, c.memo]
+                    .some(val => (val || '').toLowerCase().includes(query));
+            });
+
+            // 並び替え処理
+            filtered.sort((a, b) => {
+                let cmp = 0;
+                if (currentSort === 'company') {
+                    const compA = (a.company || '').trim();
+                    const compB = (b.company || '').trim();
+                    if (!compA && compB) return 1;
+                    if (compA && !compB) return -1;
+                    cmp = compA.localeCompare(compB, 'ja');
+                } else if (currentSort === 'name') {
+                    const nameA = (a.name || '').trim();
+                    const nameB = (b.name || '').trim();
+                    cmp = nameA.localeCompare(nameB, 'ja');
+                } else {
+                    // created (登録日時)
+                    cmp = new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+                }
+                return sortOrder === 'asc' ? cmp : -cmp;
+            });
+
+            cardCount.textContent = filtered.length;
+            cardsGrid.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            filtered.forEach(card => {
+                const el = document.createElement('div');
+                el.className = 'bg-white rounded-2xl border border-slate-200 overflow-hidden card-hover flex flex-col';
+                
+                const imageHeader = card.image 
+                    ? `<div class="h-32 bg-slate-100 border-b border-slate-100 overflow-hidden"><img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-full h-full object-cover"></div>`
+                    : `<div class="h-2 bg-gradient-to-r from-indigo-500 to-purple-500"></div>`;
+
+                el.innerHTML = `
+                    ${imageHeader}
+                    <div class="p-5 flex-1 flex flex-col">
+                        <div class="flex items-start justify-between gap-2 mb-3">
+                            <div>
+                                <p class="text-xs font-semibold text-indigo-600 mb-0.5">${escapeHtml(card.company || '会社名未登録')}</p>
+                                <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(card.name)}</h3>
+                                ${card.title ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(card.title)}</p>` : ''}
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="editCard('${card.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors" title="編集">
+                                    <i data-lucide="edit-2" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteCard('${card.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="削除">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5 text-sm text-slate-600 mt-auto">
+                            ${card.email ? `
+                                <a href="mailto:${escapeHtml(card.email)}" class="flex items-center gap-2 hover:text-indigo-600 transition-colors truncate">
+                                    <i data-lucide="mail" class="w-3.5 h-3.5 shrink-0 text-slate-400"></i>
+                                    <span class="truncate">${escapeHtml(card.email)}</span>
+                                </a>` : ''}
+                            ${card.phone ? `
+                                <a href="tel:${escapeHtml(card.phone)}" class="flex items-center gap-2 hover:text-indigo-600 transition-colors">
+                                    <i data-lucide="phone" class="w-3.5 h-3.5 shrink-0 text-slate-400"></i>
+                                    <span>${escapeHtml(card.phone)}</span>
+                                </a>` : ''}
+                            ${card.address ? `
+                                <div class="flex items-start gap-2 text-xs text-slate-500 pt-1">
+                                    <i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0 text-slate-400 mt-0.5"></i>
+                                    <span class="line-clamp-1">${escapeHtml(card.address)}</span>
+                                </div>` : ''}
+                        </div>
+
+                        ${card.memo ? `
+                            <div class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500 line-clamp-2">
+                                ${escapeHtml(card.memo)}
+                            </div>` : ''}
+                    </div>
+                `;
+                cardsGrid.appendChild(el);
+            });
+            lucide.createIcons();
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // --- モーダル制御 ---
+        function openModal(isEdit = false) {
+            modalTitle.textContent = isEdit ? '名刺情報を編集' : '名刺をスキャン・登録';
+            cardModal.classList.remove('hidden');
+            cardModal.classList.add('flex');
+        }
+
+        function closeModal() {
+            stopCamera();
+            cardModal.classList.add('hidden');
+            cardModal.classList.remove('flex');
+            cardForm.reset();
+            document.getElementById('editCardId').value = '';
+            clearPreviewImage();
+        }
+
+        document.getElementById('openAddModalBtn').addEventListener('click', () => openModal(false));
+        document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+        document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+
+        // --- カメラ機能 ---
+        document.getElementById('startCameraBtn').addEventListener('click', async () => {
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    showToast('お使いのブラウザはカメラ機能に対応していません。画像選択をご利用ください。');
+                    return;
+                }
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                cameraVideo.srcObject = mediaStream;
+                cameraContainer.classList.remove('hidden');
+            } catch (err) {
+                console.error(err);
+                showToast('カメラの起動に失敗しました。権限を確認してください。');
+            }
+        });
+
+        function stopCamera() {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+            cameraVideo.srcObject = null;
+            cameraContainer.classList.add('hidden');
+        }
+
+        document.getElementById('stopCameraBtn').addEventListener('click', stopCamera);
+
+        document.getElementById('capturePhotoBtn').addEventListener('click', () => {
+            if (!mediaStream) return;
+            const videoWidth = cameraVideo.videoWidth;
+            const videoHeight = cameraVideo.videoHeight;
+            // 保存容量節約のため最大幅を1024pxにリサイズ
+            const maxDim = 1024;
+            let width = videoWidth;
+            let height = videoHeight;
+            if (width > maxDim) {
+                height = Math.round(height * (maxDim / width));
+                width = maxDim;
+            }
+            captureCanvas.width = width;
+            captureCanvas.height = height;
+            const ctx = captureCanvas.getContext('2d');
+            ctx.drawImage(cameraVideo, 0, 0, width, height);
+            
+            const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.8);
+            stopCamera();
+            setPreviewImage(dataUrl);
+            analyzeBusinessCardWithAI(dataUrl);
+        });
+
+        // --- ファイルアップロード ---
+        document.getElementById('imageFileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                // リサイズ処理
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 1024;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim) {
+                        h = Math.round(h * (maxDim / w));
+                        w = maxDim;
+                    }
+                    captureCanvas.width = w;
+                    captureCanvas.height = h;
+                    captureCanvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    const resizedDataUrl = captureCanvas.toDataURL('image/jpeg', 0.8);
+                    setPreviewImage(resizedDataUrl);
+                    analyzeBusinessCardWithAI(resizedDataUrl);
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+            e.target.value = '';
+        });
+
+        function setPreviewImage(dataUrl) {
+            currentImageDataUrl = dataUrl;
+            cardImagePreview.src = dataUrl;
+            previewContainer.classList.remove('hidden');
+        }
+
+        function clearPreviewImage() {
+            currentImageDataUrl = '';
+            cardImagePreview.src = '';
+            previewContainer.classList.add('hidden');
+        }
+
+        document.getElementById('removeImageBtn').addEventListener('click', clearPreviewImage);
+
+        // --- Gemini APIによる名刺AI解析 (OCR・構造化抽出) ---
+        async function analyzeBusinessCardWithAI(dataUrl) {
+            aiLoadingOverlay.classList.remove('hidden');
+            try {
+                const base64Data = dataUrl.split(',')[1];
+                const mimeType = dataUrl.split(';')[0].split(':')[1] || 'image/jpeg';
+                
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{
+                        role: "user",
+                        parts: [
+                            { text: "この名刺の画像から以下の情報を読み取り、JSON形式で抽出してください。読み取れない項目は空文字にしてください。" },
+                            { inlineData: { mimeType: mimeType, data: base64Data } }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                name: { type: "STRING" },
+                                company: { type: "STRING" },
+                                title: { type: "STRING" },
+                                email: { type: "STRING" },
+                                phone: { type: "STRING" },
+                                website: { type: "STRING" },
+                                address: { type: "STRING" }
+                            }
+                        }
+                    }
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error('API request failed');
+                const result = await response.json();
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (text) {
+                    const parsed = JSON.parse(text);
+                    if (parsed.name) document.getElementById('fieldName').value = parsed.name;
+                    if (parsed.company) document.getElementById('fieldCompany').value = parsed.company;
+                    if (parsed.title) document.getElementById('fieldTitle').value = parsed.title;
+                    if (parsed.email) document.getElementById('fieldEmail').value = parsed.email;
+                    if (parsed.phone) document.getElementById('fieldPhone').value = parsed.phone;
+                    if (parsed.website) document.getElementById('fieldWebsite').value = parsed.website;
+                    if (parsed.address) document.getElementById('fieldAddress').value = parsed.address;
+                    showToast('AIによる名刺の読み取りが完了しました！');
+                }
+            } catch (err) {
+                console.error('AI解析エラー:', err);
+                showToast('自動読み取りに失敗しました。手動で入力してください。');
+            } finally {
+                aiLoadingOverlay.classList.add('hidden');
+            }
+        }
+
+        // --- 保存・編集・削除 ---
+        cardForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const editId = document.getElementById('editCardId').value;
+            const cardData = {
+                id: editId || 'card-' + Date.now(),
+                name: document.getElementById('fieldName').value.trim(),
+                company: document.getElementById('fieldCompany').value.trim(),
+                title: document.getElementById('fieldTitle').value.trim(),
+                email: document.getElementById('fieldEmail').value.trim(),
+                phone: document.getElementById('fieldPhone').value.trim(),
+                website: document.getElementById('fieldWebsite').value.trim(),
+                address: document.getElementById('fieldAddress').value.trim(),
+                memo: document.getElementById('fieldMemo').value.trim(),
+                image: currentImageDataUrl,
+                createdAt: new Date().toISOString()
+            };
+
+            if (editId) {
+                const idx = cards.findIndex(c => c.id === editId);
+                if (idx !== -1) cards[idx] = { ...cards[idx], ...cardData };
+                showToast('名刺情報を更新しました');
+            } else {
+                cards.unshift(cardData);
+                showToast('名刺を登録しました');
+            }
+
+            saveCards();
+            renderCards();
+            closeModal();
+        });
+
+        window.editCard = function(id) {
+            const card = cards.find(c => c.id === id);
+            if (!card) return;
+            document.getElementById('editCardId').value = card.id;
+            document.getElementById('fieldName').value = card.name || '';
+            document.getElementById('fieldCompany').value = card.company || '';
+            document.getElementById('fieldTitle').value = card.title || '';
+            document.getElementById('fieldEmail').value = card.email || '';
+            document.getElementById('fieldPhone').value = card.phone || '';
+            document.getElementById('fieldWebsite').value = card.website || '';
+            document.getElementById('fieldAddress').value = card.address || '';
+            document.getElementById('fieldMemo').value = card.memo || '';
+            if (card.image) {
+                setPreviewImage(card.image);
+            } else {
+                clearPreviewImage();
+            }
+            openModal(true);
+        };
+
+        window.deleteCard = function(id) {
+            cards = cards.filter(c => c.id !== id);
+            saveCards();
+            renderCards();
+            showToast('名刺を削除しました');
+        };
+
+        // 検索
+        searchInput.addEventListener('input', renderCards);
+
+        // ソートボタン切り替え
+        document.querySelectorAll('.sort-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentSort = btn.dataset.sort;
+                document.querySelectorAll('.sort-btn').forEach(b => {
+                    const isActive = b.dataset.sort === currentSort;
+                    b.classList.toggle('bg-white', isActive);
+                    b.classList.toggle('text-indigo-600', isActive);
+                    b.classList.toggle('shadow-sm', isActive);
+                    b.classList.toggle('font-semibold', isActive);
+                    b.classList.toggle('text-slate-600', !isActive);
+                    b.classList.toggle('hover:text-slate-900', !isActive);
+                    b.classList.toggle('font-medium', !isActive);
+                });
+                renderCards();
+            });
+        });
+
+        // 昇順・降順ボタン切り替え
+        const sortOrderBtn = document.getElementById('sortOrderBtn');
+        const sortOrderLabel = document.getElementById('sortOrderLabel');
+        sortOrderBtn.addEventListener('click', () => {
+            sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+            sortOrderLabel.textContent = sortOrder === 'asc' ? '昇順' : '降順';
+            const icon = document.getElementById('sortOrderIcon');
+            icon.setAttribute('data-lucide', sortOrder === 'asc' ? 'arrow-up' : 'arrow-down');
+            lucide.createIcons();
+            renderCards();
+        });
+
+        // --- CSVエクスポート ---
+        function exportCsv() {
+            if (cards.length === 0) {
+                showToast('出力する名刺データがありません');
+                return;
+            }
+            const headers = ['氏名', '会社名', '部署・役職', 'メールアドレス', '電話番号', 'Webサイト', '住所', 'メモ'];
+            const rows = cards.map(c => [
+                c.name, c.company, c.title, c.email, c.phone, c.website, c.address, c.memo
+            ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
+            
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `business_cards_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('CSVファイルを出力しました');
+        }
+
+        document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+        document.getElementById('exportCsvMobileBtn').addEventListener('click', exportCsv);
+    </script>
+</body>
+</html>
