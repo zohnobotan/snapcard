@@ -268,6 +268,34 @@
         <span id="toastMessage">メッセージ</span>
     </div>
 
+    <!-- 全画面カメラ撮影オーバーレイ -->
+    <div id="cameraContainer" class="hidden fixed inset-0 z-[100] bg-black flex flex-col">
+        <!-- 上部ヘッダー（閉じるボタン・案内） -->
+        <div class="absolute top-0 inset-x-0 z-10 flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/70 to-transparent">
+            <span class="text-white text-sm font-medium">枠内に名刺を合わせて撮影してください</span>
+            <button type="button" id="stopCameraBtn" class="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur-sm transition-colors" title="カメラを閉じる">
+                <i data-lucide="x" class="w-6 h-6"></i>
+            </button>
+        </div>
+
+        <!-- カメラ映像 -->
+        <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+
+        <!-- 名刺サイズに合わせた中央ガイド枠 -->
+        <div class="absolute inset-0 flex items-center justify-center p-6 pointer-events-none">
+            <div class="w-full max-w-lg aspect-[1.65/1] border-2 border-white/80 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"></div>
+        </div>
+
+        <!-- 下部シャッターボタン -->
+        <div class="absolute bottom-0 inset-x-0 z-10 pb-10 pt-6 flex items-center justify-center bg-gradient-to-t from-black/70 to-transparent">
+            <button type="button" id="capturePhotoBtn" class="w-18 h-18 p-1.5 rounded-full border-4 border-white bg-white/20 hover:bg-white/30 active:scale-95 transition-transform shadow-2xl" aria-label="撮影する">
+                <div class="w-14 h-14 rounded-full bg-white flex items-center justify-center text-slate-900">
+                    <i data-lucide="camera" class="w-6 h-6"></i>
+                </div>
+            </button>
+        </div>
+    </div>
+
     <script>
         // --- 状態管理 ---
         const STORAGE_KEY = 'snapcard_business_cards_v1';
@@ -513,6 +541,9 @@
                 });
                 cameraVideo.srcObject = mediaStream;
                 cameraContainer.classList.remove('hidden');
+                // 全画面表示中の背景スクロールを防止
+                document.body.classList.add('overflow-hidden');
+                lucide.createIcons();
             } catch (err) {
                 console.error(err);
                 showToast('カメラの起動に失敗しました。権限を確認してください。');
@@ -526,6 +557,7 @@
             }
             cameraVideo.srcObject = null;
             cameraContainer.classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
         }
 
         document.getElementById('stopCameraBtn').addEventListener('click', stopCamera);
