@@ -65,17 +65,17 @@
                 </div>
             </div>
 
-            <div class="flex items-center gap-2">
-                <button id="openSettingsBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors" title="API設定">
+            <div class="flex items-center gap-2 shrink-0">
+                <button id="openSettingsBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap" title="API設定">
                     <i data-lucide="settings" class="w-4 h-4"></i>
                     <span class="hidden sm:inline">API設定</span>
                 </button>
-                <button id="exportCsvBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors" title="CSV形式でエクスポート">
+                <button id="exportCsvBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap" title="CSV形式でエクスポート">
                     <i data-lucide="download" class="w-4 h-4"></i>
                     <span>CSV出力</span>
                 </button>
-                <button id="openAddModalBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-all active:scale-95">
-                    <i data-lucide="camera" class="w-4 h-4"></i>
+                <button id="openAddModalBtn" class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 whitespace-nowrap shrink-0">
+                    <i data-lucide="camera" class="w-4 h-4 shrink-0"></i>
                     <span>名刺を追加</span>
                 </button>
             </div>
@@ -113,8 +113,8 @@
             </div>
         </div>
 
-        <!-- 名刺一覧グリッド -->
-        <div id="cardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- 名刺一覧リスト（1行表示） -->
+        <div id="cardsGrid" class="flex flex-col gap-2">
             <!-- JSで動的に描画 -->
         </div>
 
@@ -252,6 +252,19 @@
     <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-all duration-300 translate-y-2 flex items-center gap-2">
         <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
         <span id="toastMessage">メッセージ</span>
+    </div>
+
+    <!-- 画像拡大表示オーバーレイ（どこでもクリックで閉じる） -->
+    <div id="imageLightbox" class="hidden fixed inset-0 z-[110] bg-black/90 backdrop-blur-sm items-center justify-center p-4 cursor-pointer">
+        <img id="lightboxImage" src="" alt="名刺拡大" class="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl">
+        <p class="fixed bottom-6 inset-x-0 text-center text-white/75 text-xs pointer-events-none">画面をタップして一覧に戻る</p>
+    </div>
+
+    <!-- 名刺詳細表示オーバーレイ（名前クリックで全情報表示・どこでもクリックで閉じる） -->
+    <div id="detailModal" class="hidden fixed inset-0 z-[105] bg-slate-900/60 backdrop-blur-sm items-center justify-center p-4 cursor-pointer">
+        <div id="detailCardContent" class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden cursor-pointer">
+            <!-- JSで動的に描画 -->
+        </div>
     </div>
 
     <!-- 全画面カメラ撮影オーバーレイ -->
@@ -402,53 +415,18 @@
 
             filtered.forEach(card => {
                 const el = document.createElement('div');
-                el.className = 'bg-white rounded-2xl border border-slate-200 overflow-hidden card-hover flex flex-col';
-                
-                const imageHeader = card.image 
-                    ? `<div class="h-32 bg-slate-100 border-b border-slate-100 overflow-hidden"><img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-full h-full object-cover"></div>`
-                    : `<div class="h-2 bg-gradient-to-r from-indigo-500 to-purple-500"></div>`;
+                el.className = 'bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-3 hover:bg-slate-50 transition-colors shadow-sm';
+
+                const thumb = card.image
+                    ? `<img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-16 h-10 object-cover rounded-lg border border-slate-200 shrink-0 cursor-zoom-in" onclick="event.stopPropagation(); openLightbox('${card.id}')" title="画像を拡大">`
+                    : `<div class="w-16 h-10 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white/80 shrink-0"><i data-lucide="credit-card" class="w-4 h-4"></i></div>`;
 
                 el.innerHTML = `
-                    ${imageHeader}
-                    <div class="p-5 flex-1 flex flex-col">
-                        <div class="flex items-start justify-between gap-2 mb-3">
-                            <div>
-                                <p class="text-xs font-semibold text-indigo-600 mb-0.5">${escapeHtml(card.company || '会社名未登録')}</p>
-                                <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(card.name)}</h3>
-                                ${card.title ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(card.title)}</p>` : ''}
-                            </div>
-                            <div class="flex items-center gap-1">
-                                <button onclick="editCard('${card.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors" title="編集">
-                                    <i data-lucide="edit-2" class="w-4 h-4"></i>
-                                </button>
-                                <button onclick="deleteCard('${card.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="削除">
-                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="space-y-1.5 text-sm text-slate-600 mt-auto">
-                            ${card.email ? `
-                                <a href="mailto:${escapeHtml(card.email)}" class="flex items-center gap-2 hover:text-indigo-600 transition-colors truncate">
-                                    <i data-lucide="mail" class="w-3.5 h-3.5 shrink-0 text-slate-400"></i>
-                                    <span class="truncate">${escapeHtml(card.email)}</span>
-                                </a>` : ''}
-                            ${card.phone ? `
-                                <a href="tel:${escapeHtml(card.phone)}" class="flex items-center gap-2 hover:text-indigo-600 transition-colors">
-                                    <i data-lucide="phone" class="w-3.5 h-3.5 shrink-0 text-slate-400"></i>
-                                    <span>${escapeHtml(card.phone)}</span>
-                                </a>` : ''}
-                            ${card.address ? `
-                                <div class="flex items-start gap-2 text-xs text-slate-500 pt-1">
-                                    <i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0 text-slate-400 mt-0.5"></i>
-                                    <span class="line-clamp-1">${escapeHtml(card.address)}</span>
-                                </div>` : ''}
-                        </div>
-
-                        ${card.memo ? `
-                            <div class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500 line-clamp-2">
-                                ${escapeHtml(card.memo)}
-                            </div>` : ''}
+                    ${thumb}
+                    <div class="flex-1 min-w-0 flex items-center gap-2 sm:gap-4 cursor-pointer" onclick="openDetail('${card.id}')" title="クリックして詳細表示">
+                        <span class="font-bold text-sm text-slate-900 truncate min-w-[72px] max-w-[34%] shrink-0">${escapeHtml(card.name)}</span>
+                        <span class="text-xs font-medium text-indigo-600 truncate flex-1">${escapeHtml(card.company || '会社名未登録')}</span>
+                        <span class="text-xs text-slate-500 truncate max-w-[28%] hidden xs:inline sm:inline">${escapeHtml(card.title || '')}</span>
                     </div>
                 `;
                 cardsGrid.appendChild(el);
@@ -550,22 +528,35 @@
 
         document.getElementById('capturePhotoBtn').addEventListener('click', () => {
             if (!mediaStream) return;
-            const videoWidth = cameraVideo.videoWidth;
-            const videoHeight = cameraVideo.videoHeight;
+            const vw = cameraVideo.videoWidth;
+            const vh = cameraVideo.videoHeight;
+
+            // 中央の名刺ガイド枠（比率1.65:1）に合わせてトリミング
+            const targetRatio = 1.65;
+            let sx = 0, sy = 0, sw = vw, sh = vh;
+            if (vw / vh > targetRatio) {
+                // 横長の場合は左右を少しトリミング
+                sh = vh * 0.72;
+                sw = sh * targetRatio;
+            } else {
+                // 縦長（スマホ縦持ち）の場合は中央の横幅に合わせてトリミング
+                sw = vw * 0.88;
+                sh = sw / targetRatio;
+            }
+            sx = (vw - sw) / 2;
+            sy = (vh - sh) / 2;
+
             // 保存容量節約のため最大幅を1024pxにリサイズ
             const maxDim = 1024;
-            let width = videoWidth;
-            let height = videoHeight;
-            if (width > maxDim) {
-                height = Math.round(height * (maxDim / width));
-                width = maxDim;
-            }
+            const width = Math.min(Math.round(sw), maxDim);
+            const height = Math.round(width / targetRatio);
+
             captureCanvas.width = width;
             captureCanvas.height = height;
             const ctx = captureCanvas.getContext('2d');
-            ctx.drawImage(cameraVideo, 0, 0, width, height);
-            
-            const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.8);
+            ctx.drawImage(cameraVideo, sx, sy, sw, sh, 0, 0, width, height);
+
+            const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.85);
             stopCamera();
             setPreviewImage(dataUrl);
             analyzeBusinessCardWithAI(dataUrl);
@@ -715,70 +706,70 @@
                 showToast('名刺を登録しました');
             }
 
-            saveCards();
-            renderCards();
-            closeModal();
+        // --- 画像拡大表示 (Lightbox) ---
+        const imageLightbox = document.getElementById('imageLightbox');
+        const lightboxImage = document.getElementById('lightboxImage');
+
+        window.openLightbox = function(id) {
+            const card = cards.find(c => c.id === id);
+            if (!card || !card.image) return;
+            lightboxImage.src = card.image;
+            imageLightbox.classList.remove('hidden');
+            imageLightbox.classList.add('flex');
+        };
+
+        imageLightbox.addEventListener('click', () => {
+            imageLightbox.classList.add('hidden');
+            imageLightbox.classList.remove('flex');
+            lightboxImage.src = '';
         });
 
-        window.editCard = function(id) {
+        // --- 全情報表示 (Detail Modal) ---
+        const detailModal = document.getElementById('detailModal');
+        const detailCardContent = document.getElementById('detailCardContent');
+
+        window.openDetail = function(id) {
             const card = cards.find(c => c.id === id);
             if (!card) return;
-            document.getElementById('editCardId').value = card.id;
-            document.getElementById('fieldName').value = card.name || '';
-            document.getElementById('fieldCompany').value = card.company || '';
-            document.getElementById('fieldTitle').value = card.title || '';
-            document.getElementById('fieldEmail').value = card.email || '';
-            document.getElementById('fieldPhone').value = card.phone || '';
-            document.getElementById('fieldWebsite').value = card.website || '';
-            document.getElementById('fieldAddress').value = card.address || '';
-            document.getElementById('fieldMemo').value = card.memo || '';
-            if (card.image) {
-                setPreviewImage(card.image);
-            } else {
-                clearPreviewImage();
-            }
-            openModal(true);
-        };
+            const imgHtml = card.image
+                ? `<div class="bg-slate-100 border-b border-slate-200"><img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-full max-h-52 object-contain mx-auto"></div>`
+                : `<div class="h-2 bg-gradient-to-r from-indigo-500 to-purple-500"></div>`;
 
-        window.deleteCard = function(id) {
-            cards = cards.filter(c => c.id !== id);
-            saveCards();
-            renderCards();
-            showToast('名刺を削除しました');
-        };
-
-        // 検索
-        searchInput.addEventListener('input', renderCards);
-
-        // ソートボタン切り替え
-        document.querySelectorAll('.sort-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                currentSort = btn.dataset.sort;
-                document.querySelectorAll('.sort-btn').forEach(b => {
-                    const isActive = b.dataset.sort === currentSort;
-                    b.classList.toggle('bg-white', isActive);
-                    b.classList.toggle('text-indigo-600', isActive);
-                    b.classList.toggle('shadow-sm', isActive);
-                    b.classList.toggle('font-semibold', isActive);
-                    b.classList.toggle('text-slate-600', !isActive);
-                    b.classList.toggle('hover:text-slate-900', !isActive);
-                    b.classList.toggle('font-medium', !isActive);
-                });
-                renderCards();
-            });
-        });
-
-        // 昇順・降順ボタン切り替え
-        const sortOrderBtn = document.getElementById('sortOrderBtn');
-        const sortOrderLabel = document.getElementById('sortOrderLabel');
-        sortOrderBtn.addEventListener('click', () => {
-            sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
-            sortOrderLabel.textContent = sortOrder === 'asc' ? '昇順' : '降順';
-            const icon = document.getElementById('sortOrderIcon');
-            icon.setAttribute('data-lucide', sortOrder === 'asc' ? 'arrow-up' : 'arrow-down');
+            detailCardContent.innerHTML = `
+                ${imgHtml}
+                <div class="p-5 space-y-3">
+                    <div>
+                        <p class="text-xs font-semibold text-indigo-600">${escapeHtml(card.company || '会社名未登録')}</p>
+                        <h3 class="text-xl font-bold text-slate-900">${escapeHtml(card.name)}</h3>
+                        ${card.title ? `<p class="text-sm text-slate-500">${escapeHtml(card.title)}</p>` : ''}
+                    </div>
+                    <div class="space-y-2 text-sm text-slate-700 pt-2 border-t border-slate-100">
+                        ${card.email ? `<div class="flex items-center gap-2"><i data-lucide="mail" class="w-4 h-4 text-slate-400 shrink-0"></i><a href="mailto:${escapeHtml(card.email)}" onclick="event.stopPropagation()" class="text-indigo-600 hover:underline truncate">${escapeHtml(card.email)}</a></div>` : ''}
+                        ${card.phone ? `<div class="flex items-center gap-2"><i data-lucide="phone" class="w-4 h-4 text-slate-400 shrink-0"></i><a href="tel:${escapeHtml(card.phone)}" onclick="event.stopPropagation()" class="text-indigo-600 hover:underline">${escapeHtml(card.phone)}</a></div>` : ''}
+                        ${card.website ? `<div class="flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4 text-slate-400 shrink-0"></i><a href="${escapeHtml(card.website)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-indigo-600 hover:underline truncate">${escapeHtml(card.website)}</a></div>` : ''}
+                        ${card.address ? `<div class="flex items-start gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span>${escapeHtml(card.address)}</span></div>` : ''}
+                        ${card.memo ? `<div class="pt-2 border-t border-slate-100 text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(card.memo)}</div>` : ''}
+                    </div>
+                    <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                        <span class="text-[11px] text-slate-400">画面をタップして一覧に戻る</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="event.stopPropagation(); closeDetail(); editCard('${card.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">編集</button>
+                            <button type="button" onclick="event.stopPropagation(); closeDetail(); deleteCard('${card.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-600">削除</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            detailModal.classList.remove('hidden');
+            detailModal.classList.add('flex');
             lucide.createIcons();
-            renderCards();
-        });
+        };
+
+        window.closeDetail = function() {
+            detailModal.classList.add('hidden');
+            detailModal.classList.remove('flex');
+        };
+
+        detailModal.addEventListener('click', closeDetail);
 
         // --- CSVエクスポート ---
         function exportCsv() {
