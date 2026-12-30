@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>SnapCard - AI名刺管理アプリ</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -31,22 +31,18 @@
         }
     </script>
     <style>
-        /* カスタムスクロールバーと微細なアニメーション */
         body {
             background-color: #f8fafc;
             color: #0f172a;
             -webkit-tap-highlight-color: transparent;
         }
-        .card-hover {
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        /* スムーズなスクロール */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
         }
-        .card-hover:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
-        }
-        /* カメラプレビューのミラーリング解除（背面カメラ想定） */
-        #cameraVideo {
-            object-fit: cover;
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
         }
     </style>
 </head>
@@ -54,37 +50,25 @@
 
     <!-- ヘッダー -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+            <!-- ロゴ -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
                     <i data-lucide="credit-card" class="w-5 h-5"></i>
                 </div>
-                <div>
-                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">SnapCard</h1>
-                    <p class="text-[11px] text-slate-500 mt-0.5 hidden sm:block">AI名刺スキャン＆管理</p>
-                </div>
+                <span class="font-bold text-lg tracking-tight text-slate-900">SnapCard</span>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <button id="openSettingsBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap" title="API設定">
-                    <i data-lucide="settings" class="w-4 h-4"></i>
-                    <span class="hidden sm:inline">API設定</span>
+            <!-- アクションボタン -->
+            <div class="flex items-center gap-2">
+                <button id="openApiSettingsBtn" type="button"
+                    class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors"
+                    title="API設定">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
                 </button>
-                <button id="exportJsonBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap" title="画像含むJSONバックアップを出力">
-                    <i data-lucide="archive" class="w-4 h-4"></i>
-                    <span>JSON保存</span>
-                </button>
-                <label class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer" title="JSONバックアップから復元">
-                    <i data-lucide="folder-up" class="w-4 h-4"></i>
-                    <span>復元</span>
-                    <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden">
-                </label>
-                <button id="exportCsvBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap" title="CSV形式でエクスポート">
-                    <i data-lucide="download" class="w-4 h-4"></i>
-                    <span>CSV出力</span>
-                </button>
-                <button id="openAddModalBtn" class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 whitespace-nowrap shrink-0">
-                    <i data-lucide="camera" class="w-4 h-4 shrink-0"></i>
+                <button id="openAddModalBtn" type="button"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-brand-600 hover:bg-brand-700 active:scale-95 text-white text-sm font-semibold rounded-xl shadow-sm transition-all whitespace-nowrap shrink-0">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
                     <span>名刺を追加</span>
                 </button>
             </div>
@@ -92,279 +76,298 @@
     </header>
 
     <!-- メインコンテンツ -->
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <!-- 検索・統計バー -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div class="relative flex-1 max-w-md">
-                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                <input type="text" id="searchInput" placeholder="名前、会社名、役職、メモで検索..." 
-                    class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm">
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-4">
+
+        <!-- 検索・ソート・件数ツールバー -->
+        <div class="space-y-3">
+            <!-- 検索バー -->
+            <div class="relative">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input id="searchInput" type="text" placeholder="名前、会社名、役職、メモで検索..."
+                    class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 shadow-sm">
             </div>
-            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3">
-                <!-- ソート切り替えボタン -->
-                <div class="flex items-center gap-1.5">
-                    <div class="inline-flex items-center p-1 bg-slate-200/70 rounded-xl" role="group" aria-label="並び替え">
-                        <button type="button" data-sort="created" class="sort-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-600 hover:text-slate-900">登録順</button>
-                        <button type="button" data-sort="company" class="sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm">会社順</button>
-                        <button type="button" data-sort="name" class="sort-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-600 hover:text-slate-900">名前順</button>
+
+            <!-- ソート・CSV出力 -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+                        <button type="button" data-sort="createdAt" class="sort-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-colors text-slate-600">登録順</button>
+                        <button type="button" data-sort="company" class="sort-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-colors bg-white text-brand-700 shadow-sm">会社順</button>
+                        <button type="button" data-sort="name" class="sort-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-colors text-slate-600">名前順</button>
                     </div>
-                    <button type="button" id="sortOrderBtn" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition-colors" title="昇順・降順を切り替え">
-                        <i id="sortOrderIcon" data-lucide="arrow-down" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <button id="sortOrderBtn" type="button"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-medium text-slate-700 shadow-sm whitespace-nowrap">
+                        <i id="sortOrderIcon" data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
                         <span id="sortOrderLabel">降順</span>
                     </button>
                 </div>
-                <span class="text-sm text-slate-500 font-medium whitespace-nowrap">
-                    登録件数: <strong id="cardCount" class="text-slate-900">0</strong> 件
-                </span>
-                <button id="exportCsvMobileBtn" class="sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200">
-                    <i data-lucide="download" class="w-3.5 h-3.5"></i> CSV
-                </button>
+
+                <div class="flex items-center gap-2 ml-auto">
+                    <span class="text-xs text-slate-500">登録件数: <strong id="cardCount" class="text-slate-800">0</strong> 件</span>
+                    <button id="exportCsvBtn" type="button"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-medium text-slate-700 shadow-sm whitespace-nowrap">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>CSV</span>
+                    </button>
+                </div>
             </div>
         </div>
 
-        <!-- 名刺一覧リスト（1行表示） -->
-        <div id="cardsGrid" class="flex flex-col gap-2">
-            <!-- JSで動的に描画 -->
+        <!-- 名刺リスト（1行表示） -->
+        <div id="cardList" class="space-y-2">
+            <!-- JSで描画 -->
         </div>
 
-        <!-- 空の状態 (Empty State) -->
-        <div id="emptyState" class="hidden text-center py-20 px-4">
-            <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto mb-4">
-                <i data-lucide="scan-line" class="w-8 h-8"></i>
+        <!-- 空状態 -->
+        <div id="emptyState" class="hidden py-16 text-center">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                <i data-lucide="contact" class="w-8 h-8"></i>
             </div>
-            <h3 class="text-base font-semibold text-slate-900">名刺がまだ登録されていません</h3>
-            <p class="text-sm text-slate-500 mt-1 max-w-sm mx-auto">右上の「名刺を追加」ボタンからカメラで撮影するか、画像をアップロードしてAIで自動読み取りを始めましょう。</p>
-            <button onclick="document.getElementById('openAddModalBtn').click()" class="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-colors">
-                <i data-lucide="camera" class="w-4 h-4"></i>
-                最初の名刺を登録
-            </button>
+            <p class="text-slate-700 font-semibold">登録された名刺がありません</p>
+            <p class="text-sm text-slate-500 mt-1">右上の「名刺を追加」からカメラ撮影または画像選択を行ってください。</p>
         </div>
     </main>
 
-    <!-- 名刺追加・編集モーダル -->
-    <div id="cardModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto">
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+    <!-- 全画面カメラオーバーレイ -->
+    <div id="cameraOverlay" class="fixed inset-0 z-50 bg-black hidden flex-col">
+        <!-- 上部バー -->
+        <div class="flex items-center justify-between px-4 py-3 bg-black/60 text-white z-10">
+            <span class="text-sm font-medium">枠内に名刺を合わせて撮影</span>
+            <button id="closeCameraBtn" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <!-- ビデオ表示＆名刺ガイド枠 -->
+        <div class="relative flex-1 overflow-hidden flex items-center justify-center">
+            <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            <!-- 名刺比率（91:55 ≒ 1.65:1）のガイド枠 -->
+            <div id="cameraGuideFrame"
+                class="pointer-events-none absolute w-[88vw] max-w-[520px] aspect-[91/55] rounded-2xl border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
+            </div>
+        </div>
+
+        <!-- シャッターバー -->
+        <div class="h-28 bg-black/80 flex items-center justify-center gap-8 z-10">
+            <button id="capturePhotoBtn" type="button"
+                class="w-18 h-18 w-[72px] h-[72px] rounded-full border-4 border-white flex items-center justify-center active:scale-95 transition-transform"
+                title="撮影">
+                <span class="w-[56px] h-[56px] rounded-full bg-white block"></span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 名刺登録・編集モーダル -->
+    <div id="cardModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl flex flex-col max-h-[92vh] overflow-hidden">
             <!-- モーダルヘッダー -->
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
-                <h2 id="modalTitle" class="text-lg font-bold text-slate-900">名刺をスキャン・登録</h2>
-                <button id="closeModalBtn" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <h2 id="modalTitle" class="font-bold text-base text-slate-900">名刺をスキャン・登録</h2>
+                <button id="closeModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
-            <!-- モーダルボディ -->
-            <div class="p-5 overflow-y-auto space-y-5 flex-1">
-                <!-- 画像取得エリア (カメラ / アップロード) -->
-                <div class="space-y-3">
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" id="startCameraBtn" class="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition-colors">
-                            <i data-lucide="camera" class="w-4 h-4"></i>
-                            カメラで撮影
-                        </button>
-                        <label class="flex-1 min-w-[140px] cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition-colors">
-                            <i data-lucide="upload" class="w-4 h-4"></i>
-                            画像を選択
-                            <input type="file" id="imageFileInput" accept="image/*" capture="environment" class="hidden">
-                        </label>
-                    </div>
+            <!-- モーダル本文（スクロール可） -->
+            <div class="p-5 overflow-y-auto space-y-4">
+                <!-- 撮影・画像選択ボタン -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="startCameraBtn" type="button"
+                        class="flex items-center justify-center gap-2 py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-xl transition-colors">
+                        <i data-lucide="camera" class="w-4 h-4"></i>
+                        <span>カメラで撮影</span>
+                    </button>
+                    <label for="imageFileInput"
+                        class="flex items-center justify-center gap-2 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium rounded-xl cursor-pointer transition-colors">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>画像を選択</span>
+                    </label>
+                    <input id="imageFileInput" type="file" accept="image/*" class="hidden">
+                </div>
 
-                    <!-- 撮影・選択済み画像プレビュー & AI解析状態 -->
-                    <div id="previewContainer" class="hidden space-y-2">
-                        <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                            <img id="cardImagePreview" src="" alt="名刺プレビュー" class="w-full max-h-56 object-contain mx-auto">
-                            <div id="aiLoadingOverlay" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
-                                <div class="w-8 h-8 border-4 border-white/30 border-t-white rounded-full animate-spin mb-3"></div>
-                                <p class="text-sm font-semibold">AIが名刺の傾き補正と文字読み取りを実行中...</p>
-                            </div>
-                            <button type="button" id="removeImageBtn" class="absolute top-2 right-2 p-1.5 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 transition-colors" title="画像を削除">
-                                <i data-lucide="trash-2" class="w-4 h-4"></i>
-                            </button>
-                        </div>
-                        <!-- 手動傾き・回転微調整バー -->
-                        <div class="flex flex-wrap items-center justify-center gap-1.5">
-                            <button type="button" id="rotateLeftBtn" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors">↺ -1°</button>
-                            <button type="button" id="rotateRightBtn" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors">↻ +1°</button>
-                            <button type="button" id="rotate90Btn" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors">90°回転</button>
-                            <button type="button" id="resetImageBtn" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors">元に戻す</button>
+                <!-- プレビュー＆補正コントロール -->
+                <div id="previewContainer" class="hidden space-y-2">
+                    <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center min-h-[160px] max-h-[260px]">
+                        <img id="previewImage" src="" alt="名刺プレビュー" class="max-h-[250px] w-auto object-contain">
+                        <div id="ocrLoading" class="hidden absolute inset-0 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2">
+                            <div class="w-7 h-7 border-3 border-brand-600 border-t-transparent rounded-full animate-spin" style="border-width: 3px;"></div>
+                            <span class="text-xs font-medium text-brand-700">AIで傾き補正＆文字を読み取り中...</span>
                         </div>
                     </div>
-                    <canvas id="captureCanvas" class="hidden"></canvas>
+                    <!-- 手動微調整ボタン -->
+                    <div class="flex flex-wrap items-center justify-center gap-1.5">
+                        <button type="button" id="rotateLeft1Btn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">↺ -1°</button>
+                        <button type="button" id="rotateRight1Btn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">↻ +1°</button>
+                        <button type="button" id="rotate90Btn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">90°回転</button>
+                        <button type="button" id="resetImageBtn" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">元に戻す</button>
+                    </div>
                 </div>
 
                 <!-- 入力フォーム -->
-                <form id="cardForm" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <input type="hidden" id="editCardId">
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">氏名 <span class="text-rose-500">*</span></label>
-                        <input type="text" id="fieldName" required placeholder="山田 太郎" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                <form id="cardForm" class="space-y-3">
+                    <input type="hidden" id="cardId">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">氏名 <span class="text-rose-500">*</span></label>
+                        <input id="inputName" type="text" required placeholder="山田 太郎"
+                            class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">会社名</label>
-                        <input type="text" id="fieldCompany" placeholder="株式会社サンプル" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">会社名</label>
+                        <input id="inputCompany" type="text" placeholder="株式会社サンプル"
+                            class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">部署・役職</label>
-                        <input type="text" id="fieldTitle" placeholder="営業部 部長" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">部署・役職</label>
+                        <input id="inputTitle" type="text" placeholder="営業部 部長"
+                            class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">メールアドレス</label>
+                            <input id="inputEmail" type="email" placeholder="name@example.com"
+                                class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">電話番号</label>
+                            <input id="inputPhone" type="tel" placeholder="03-1234-5678"
+                                class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">メールアドレス</label>
-                        <input type="email" id="fieldEmail" placeholder="taro@example.com" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">住所</label>
+                        <input id="inputAddress" type="text" placeholder="〒100-0001 東京都千代田区..."
+                            class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">電話番号</label>
-                        <input type="tel" id="fieldPhone" placeholder="03-1234-5678" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Webサイト</label>
-                        <input type="text" id="fieldWebsite" placeholder="https://example.com" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">住所</label>
-                        <input type="text" id="fieldAddress" placeholder="東京都渋谷区..." class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">メモ（出会った場所など）</label>
-                        <textarea id="fieldMemo" rows="2" placeholder="展示会で挨拶、来週フォローアップ予定" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"></textarea>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">メモ</label>
+                        <textarea id="inputNotes" rows="2" placeholder="展示会で名刺交換など"
+                            class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 resize-none"></textarea>
                     </div>
                 </form>
             </div>
 
             <!-- モーダルフッター -->
-            <div class="px-5 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-3">
-                <button type="button" id="cancelModalBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70 transition-colors">
+            <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
+                <button id="cancelModalBtn" type="button"
+                    class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl transition-colors">
                     キャンセル
                 </button>
-                <button type="submit" form="cardForm" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-colors">
+                <button type="submit" form="cardForm"
+                    class="px-5 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition-colors">
                     保存する
                 </button>
             </div>
         </div>
     </div>
 
+    <!-- 画像拡大ライトボックス（画面クリックで閉じる） -->
+    <div id="lightboxModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/90 p-4 cursor-zoom-out">
+        <img id="lightboxImage" src="" alt="拡大名刺画像" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl">
+    </div>
+
+    <!-- 全情報詳細モーダル（画面クリックで閉じる） -->
+    <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 cursor-pointer">
+        <div id="detailContent" class="bg-white w-full max-w-md rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <!-- JSで内容を生成 -->
+        </div>
+    </div>
+
     <!-- API設定モーダル -->
-    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h2 class="text-lg font-bold text-slate-900">Gemini API 設定</h2>
-                <button id="closeSettingsBtn" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
+    <div id="apiSettingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h2 class="font-bold text-base text-slate-900">Gemini API設定</h2>
+                <button id="closeApiSettingsBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
-            <div class="p-5 space-y-4">
+            <div class="p-5 space-y-3">
                 <p class="text-xs text-slate-600 leading-relaxed">
-                    GitHub Pages等の外部サイトでAI名刺読み取り機能を使うには、ご自身のGemini APIキーを入力してください。キーはお使いのブラウザ（localStorage）にのみ保存されます。名刺データは容量の大きいIndexedDBに保存されます。
+                    GitHub Pages等の外部公開環境でAI名刺読み取りを使用するには、Google AI Studioで取得したご自身のGemini APIキーを入力してください。キーはお使いのブラウザ内のみに保存されます。
                 </p>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Gemini APIキー</label>
-                    <input type="password" id="apiKeyInput" placeholder="AIzaSy..." class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    <input id="apiKeyInput" type="password" placeholder="AIzaSy..."
+                        class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                 </div>
-                <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" id="cancelSettingsBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">キャンセル</button>
-                    <button type="button" id="saveSettingsBtn" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-colors">保存</button>
-                </div>
+            </div>
+            <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                <button id="saveApiKeyBtn" type="button"
+                    class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl">
+                    保存
+                </button>
             </div>
         </div>
     </div>
 
-    <!-- トースト通知 (alert()の代わり) -->
-    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-all duration-300 translate-y-2 flex items-center gap-2">
-        <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
-        <span id="toastMessage">メッセージ</span>
-    </div>
-
-    <!-- 画像拡大表示オーバーレイ（どこでもクリックで閉じる） -->
-    <div id="imageLightbox" class="hidden fixed inset-0 z-[110] bg-black/90 backdrop-blur-sm items-center justify-center p-4 cursor-pointer">
-        <img id="lightboxImage" src="" alt="名刺拡大" class="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl">
-        <p class="fixed bottom-6 inset-x-0 text-center text-white/75 text-xs pointer-events-none">画面をタップして一覧に戻る</p>
-    </div>
-
-    <!-- 名刺詳細表示オーバーレイ（名前クリックで全情報表示・どこでもクリックで閉じる） -->
-    <div id="detailModal" class="hidden fixed inset-0 z-[105] bg-slate-900/60 backdrop-blur-sm items-center justify-center p-4 cursor-pointer">
-        <div id="detailCardContent" class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden cursor-pointer">
-            <!-- JSで動的に描画 -->
-        </div>
-    </div>
-
-    <!-- 全画面カメラ撮影オーバーレイ -->
-    <div id="cameraContainer" class="hidden fixed inset-0 z-[100] bg-black flex flex-col">
-        <!-- 上部ヘッダー（閉じるボタン・案内） -->
-        <div class="absolute top-0 inset-x-0 z-10 flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/70 to-transparent">
-            <span class="text-white text-sm font-medium">枠内に名刺を合わせて撮影してください</span>
-            <button type="button" id="stopCameraBtn" class="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur-sm transition-colors" title="カメラを閉じる">
-                <i data-lucide="x" class="w-6 h-6"></i>
-            </button>
-        </div>
-
-        <!-- カメラ映像 -->
-        <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
-
-        <!-- 名刺サイズに合わせた中央ガイド枠 -->
-        <div class="absolute inset-0 flex items-center justify-center p-6 pointer-events-none">
-            <div class="w-full max-w-lg aspect-[1.65/1] border-2 border-white/80 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"></div>
-        </div>
-
-        <!-- 下部シャッターボタン -->
-        <div class="absolute bottom-0 inset-x-0 z-10 pb-10 pt-6 flex items-center justify-center bg-gradient-to-t from-black/70 to-transparent">
-            <button type="button" id="capturePhotoBtn" class="w-18 h-18 p-1.5 rounded-full border-4 border-white bg-white/20 hover:bg-white/30 active:scale-95 transition-transform shadow-2xl" aria-label="撮影する">
-                <div class="w-14 h-14 rounded-full bg-white flex items-center justify-center text-slate-900">
-                    <i data-lucide="camera" class="w-6 h-6"></i>
-                </div>
-            </button>
-        </div>
+    <!-- トースト通知 -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg transition-all whitespace-nowrap max-w-[90vw] truncate">
     </div>
 
     <script>
-        // --- 状態管理 ---
-        const STORAGE_KEY = 'snapcard_business_cards_v1';
-        const DB_NAME = 'snapcard_db';
+        // ===== 設定・状態管理 =====
+        const DB_NAME = 'SnapCardDB';
         const DB_VERSION = 1;
         const STORE_NAME = 'cards';
-        const API_KEY_STORAGE_KEY = 'snapcard_gemini_api_key';
-        let cards = [];
-        let dbInstance = null;
-        let currentSort = 'company'; // 'created' | 'company' | 'name'（標準: 会社順）
-        let sortOrder = 'desc';      // 'asc' | 'desc'（標準: 降順）
-        let currentImageDataUrl = '';
-        let originalImageDataUrl = '';
-        let mediaStream = null;
+        const LEGACY_LS_KEY = 'snapcard_items_v1';
+        const API_KEY_STORAGE = 'snapcard_gemini_api_key';
 
-        // DOM要素
-        const cardsGrid = document.getElementById('cardsGrid');
-        const emptyState = document.getElementById('emptyState');
-        const cardCount = document.getElementById('cardCount');
+        let cards = [];
+        let sortField = 'company'; // 初期表示：会社順
+        let sortOrder = 'desc';    // 初期表示：降順
+
+        let mediaStream = null;
+        let currentBaseImageDataUrl = ''; // AI補正後または撮影直後の基準画像
+        let currentOriginalImageDataUrl = ''; // 元画像（リセット用）
+        let currentPreviewDataUrl = ''; // 実際に保存される画像
+
+        // ===== DOM要素 =====
+        const cardListEl = document.getElementById('cardList');
+        const emptyStateEl = document.getElementById('emptyState');
+        const cardCountEl = document.getElementById('cardCount');
         const searchInput = document.getElementById('searchInput');
+        const sortOrderBtn = document.getElementById('sortOrderBtn');
+        const sortOrderIcon = document.getElementById('sortOrderIcon');
+        const sortOrderLabel = document.getElementById('sortOrderLabel');
+        const exportCsvBtn = document.getElementById('exportCsvBtn');
+
+        const openAddModalBtn = document.getElementById('openAddModalBtn');
         const cardModal = document.getElementById('cardModal');
         const modalTitle = document.getElementById('modalTitle');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const cancelModalBtn = document.getElementById('cancelModalBtn');
         const cardForm = document.getElementById('cardForm');
-        const cameraContainer = document.getElementById('cameraContainer');
+
+        const startCameraBtn = document.getElementById('startCameraBtn');
+        const cameraOverlay = document.getElementById('cameraOverlay');
         const cameraVideo = document.getElementById('cameraVideo');
-        const captureCanvas = document.getElementById('captureCanvas');
+        const capturePhotoBtn = document.getElementById('capturePhotoBtn');
+        const closeCameraBtn = document.getElementById('closeCameraBtn');
+        const imageFileInput = document.getElementById('imageFileInput');
+
         const previewContainer = document.getElementById('previewContainer');
-        const cardImagePreview = document.getElementById('cardImagePreview');
-        const aiLoadingOverlay = document.getElementById('aiLoadingOverlay');
+        const previewImage = document.getElementById('previewImage');
+        const ocrLoading = document.getElementById('ocrLoading');
+        const rotateLeft1Btn = document.getElementById('rotateLeft1Btn');
+        const rotateRight1Btn = document.getElementById('rotateRight1Btn');
+        const rotate90Btn = document.getElementById('rotate90Btn');
+        const resetImageBtn = document.getElementById('resetImageBtn');
 
-        // 初期化
-        window.addEventListener('DOMContentLoaded', async () => {
-            await loadCards();
-            renderCards();
-            lucide.createIcons();
-        });
+        const lightboxModal = document.getElementById('lightboxModal');
+        const lightboxImage = document.getElementById('lightboxImage');
+        const detailModal = document.getElementById('detailModal');
+        const detailContent = document.getElementById('detailContent');
 
-        // --- トースト通知 ---
-        function showToast(message, duration = 3000) {
-            const toast = document.getElementById('toast');
-            const toastMsg = document.getElementById('toastMessage');
-            toastMsg.textContent = message;
-            toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
-            }, duration);
-        }
+        const openApiSettingsBtn = document.getElementById('openApiSettingsBtn');
+        const apiSettingsModal = document.getElementById('apiSettingsModal');
+        const closeApiSettingsBtn = document.getElementById('closeApiSettingsBtn');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+        const toastEl = document.getElementById('toast');
 
-        // --- データ永続化 (IndexedDB + localStorage自動移行) ---
-        function openDb() {
+        // ===== IndexedDB ヘルパー（300枚以上対応） =====
+        function openDB() {
             return new Promise((resolve, reject) => {
-                if (dbInstance) return resolve(dbInstance);
                 const req = indexedDB.open(DB_NAME, DB_VERSION);
                 req.onupgradeneeded = (e) => {
                     const db = e.target.result;
@@ -372,16 +375,13 @@
                         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
                     }
                 };
-                req.onsuccess = (e) => {
-                    dbInstance = e.target.result;
-                    resolve(dbInstance);
-                };
-                req.onerror = (e) => reject(e.target.error);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
             });
         }
 
-        async function getAllCardsFromDb() {
-            const db = await openDb();
+        async function loadAllCardsFromDB() {
+            const db = await openDB();
             return new Promise((resolve, reject) => {
                 const tx = db.transaction(STORE_NAME, 'readonly');
                 const store = tx.objectStore(STORE_NAME);
@@ -391,8 +391,8 @@
             });
         }
 
-        async function putCardToDb(card) {
-            const db = await openDb();
+        async function putCardToDB(card) {
+            const db = await openDB();
             return new Promise((resolve, reject) => {
                 const tx = db.transaction(STORE_NAME, 'readwrite');
                 tx.objectStore(STORE_NAME).put(card);
@@ -401,8 +401,8 @@
             });
         }
 
-        async function deleteCardFromDb(id) {
-            const db = await openDb();
+        async function deleteCardFromDB(id) {
+            const db = await openDB();
             return new Promise((resolve, reject) => {
                 const tx = db.transaction(STORE_NAME, 'readwrite');
                 tx.objectStore(STORE_NAME).delete(id);
@@ -411,126 +411,161 @@
             });
         }
 
-        async function replaceAllCardsInDb(list) {
-            const db = await openDb();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(STORE_NAME, 'readwrite');
-                const store = tx.objectStore(STORE_NAME);
-                store.clear();
-                list.forEach(item => store.put(item));
-                tx.oncomplete = () => resolve();
-                tx.onerror = () => reject(tx.error);
-            });
-        }
-
-        async function loadCards() {
+        // 旧 localStorage データがあれば初回のみ自動移行
+        async function migrateFromLocalStorageIfNeeded() {
+            const raw = localStorage.getItem(LEGACY_LS_KEY);
+            if (!raw) return;
             try {
-                const dbCards = await getAllCardsFromDb();
-                if (dbCards.length > 0) {
-                    cards = dbCards;
-                    return;
-                }
-                // 既存のlocalStorageデータがあれば移行
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (raw) {
-                    const legacyCards = JSON.parse(raw);
-                    if (Array.isArray(legacyCards) && legacyCards.length > 0) {
-                        cards = legacyCards;
-                        await replaceAllCardsInDb(cards);
-                        return;
+                const legacyCards = JSON.parse(raw);
+                if (Array.isArray(legacyCards) && legacyCards.length > 0) {
+                    for (const c of legacyCards) {
+                        await putCardToDB(c);
                     }
                 }
-                // 初回用サンプルデータ
-                cards = [{
-                    id: 'sample-1',
-                    name: '佐藤 健一',
-                    company: 'テクノロジー株式会社',
-                    title: 'プロダクト開発部 リードエンジニア',
-                    email: 'k.sato@example-tech.jp',
-                    phone: '03-5555-0199',
-                    website: 'https://example-tech.jp',
-                    address: '東京都港区六本木1-2-3',
-                    memo: 'サンプル名刺データです。自由に編集・削除できます。',
-                    image: '',
-                    createdAt: new Date().toISOString()
-                }];
-                await putCardToDb(cards[0]);
+                localStorage.removeItem(LEGACY_LS_KEY);
             } catch (e) {
-                console.error('読み込みエラー:', e);
-                cards = [];
+                console.warn('localStorage移行スキップ:', e);
             }
         }
 
-        // --- 一覧描画 ---
-        function renderCards() {
-            const query = searchInput.value.trim().toLowerCase();
-            const filtered = cards.filter(c => {
-                if (!query) return true;
-                return [c.name, c.company, c.title, c.email, c.phone, c.address, c.memo]
-                    .some(val => (val || '').toLowerCase().includes(query));
-            });
-
-            // 並び替え処理
-            filtered.sort((a, b) => {
-                let cmp = 0;
-                if (currentSort === 'company') {
-                    const compA = (a.company || '').trim();
-                    const compB = (b.company || '').trim();
-                    if (!compA && compB) return 1;
-                    if (compA && !compB) return -1;
-                    cmp = compA.localeCompare(compB, 'ja');
-                } else if (currentSort === 'name') {
-                    const nameA = (a.name || '').trim();
-                    const nameB = (b.name || '').trim();
-                    cmp = nameA.localeCompare(nameB, 'ja');
-                } else {
-                    // created (登録日時)
-                    cmp = new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
-                }
-                return sortOrder === 'asc' ? cmp : -cmp;
-            });
-
-            cardCount.textContent = filtered.length;
-            cardsGrid.innerHTML = '';
-
-            if (filtered.length === 0) {
-                emptyState.classList.remove('hidden');
-                return;
-            }
-            emptyState.classList.add('hidden');
-
-            filtered.forEach(card => {
-                const el = document.createElement('div');
-                el.className = 'bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-3 hover:bg-slate-50 transition-colors shadow-sm';
-
-                const thumb = card.image
-                    ? `<img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-16 h-10 object-cover rounded-lg border border-slate-200 shrink-0 cursor-zoom-in" onclick="event.stopPropagation(); openLightbox('${card.id}')" title="画像を拡大">`
-                    : `<div class="w-16 h-10 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white/80 shrink-0"><i data-lucide="credit-card" class="w-4 h-4"></i></div>`;
-
-                el.innerHTML = `
-                    ${thumb}
-                    <div class="flex-1 min-w-0 flex items-center gap-2 sm:gap-4 cursor-pointer" onclick="openDetail('${card.id}')" title="クリックして詳細表示">
-                        <span class="font-bold text-sm text-slate-900 truncate min-w-[72px] max-w-[34%] shrink-0">${escapeHtml(card.name)}</span>
-                        <span class="text-xs font-medium text-indigo-600 truncate flex-1">${escapeHtml(card.company || '会社名未登録')}</span>
-                        <span class="text-xs text-slate-500 truncate max-w-[28%] hidden xs:inline sm:inline">${escapeHtml(card.title || '')}</span>
-                    </div>
-                `;
-                cardsGrid.appendChild(el);
-            });
-            lucide.createIcons();
+        // ===== ユーティリティ =====
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.classList.remove('hidden');
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
+                toastEl.classList.add('hidden');
+            }, 3000);
         }
 
-        function escapeHtml(str) {
-            return String(str || '')
+        function escapeHtml(str = '') {
+            return String(str)
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
 
-        // --- モーダル制御 ---
-        function openModal(isEdit = false) {
-            modalTitle.textContent = isEdit ? '名刺情報を編集' : '名刺をスキャン・登録';
+        // ===== 一覧描画（1行表示） =====
+        function renderCards() {
+            const query = searchInput.value.trim().toLowerCase();
+            let filtered = cards.filter(c => {
+                if (!query) return true;
+                const hay = [c.name, c.company, c.title, c.email, c.phone, c.address, c.notes].join(' ').toLowerCase();
+                return hay.includes(query);
+            });
+
+            filtered.sort((a, b) => {
+                let valA, valB;
+                if (sortField === 'createdAt') {
+                    valA = a.createdAt || 0;
+                    valB = b.createdAt || 0;
+                    return sortOrder === 'asc' ? valA - valB : valB - valA;
+                } else {
+                    valA = (a[sortField] || '').toString();
+                    valB = (b[sortField] || '').toString();
+                    const cmp = valA.localeCompare(valB, 'ja');
+                    return sortOrder === 'asc' ? cmp : -cmp;
+                }
+            });
+
+            cardCountEl.textContent = filtered.length;
+            cardListEl.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyStateEl.classList.remove('hidden');
+                return;
+            }
+            emptyStateEl.classList.add('hidden');
+
+            filtered.forEach(card => {
+                const el = document.createElement('div');
+                el.className = 'bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center gap-3 hover:border-brand-300 hover:shadow-sm transition-all cursor-pointer';
+                el.addEventListener('click', () => openDetailModal(card.id));
+
+                const thumb = card.image
+                    ? `<img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-16 h-12 object-contain bg-slate-50 rounded-lg border border-slate-200 shrink-0 cursor-zoom-in" onclick="event.stopPropagation(); openLightbox('${card.id}')" title="画像を拡大">`
+                    : `<div class="w-16 h-12 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white/80 shrink-0"><i data-lucide="credit-card" class="w-4 h-4"></i></div>`;
+
+                el.innerHTML = `
+                    ${thumb}
+                    <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-0.5 sm:gap-3 items-center">
+                        <div class="font-bold text-sm text-slate-900 truncate">${escapeHtml(card.name || '（名称未設定）')}</div>
+                        <div class="text-xs sm:text-sm text-brand-700 font-medium truncate">${escapeHtml(card.company || '-')}</div>
+                        <div class="text-xs text-slate-500 truncate">${escapeHtml(card.title || '-')}</div>
+                    </div>
+                `;
+                cardListEl.appendChild(el);
+            });
+
+            lucide.createIcons();
+        }
+
+        // ===== 画像拡大・詳細表示 =====
+        window.openLightbox = function(id) {
+            const card = cards.find(c => c.id === id);
+            if (!card || !card.image) return;
+            lightboxImage.src = card.image;
+            lightboxModal.classList.remove('hidden');
+            lightboxModal.classList.add('flex');
+        };
+
+        lightboxModal.addEventListener('click', () => {
+            lightboxModal.classList.add('hidden');
+            lightboxModal.classList.remove('flex');
+            lightboxImage.src = '';
+        });
+
+        window.openDetailModal = function(id) {
+            const card = cards.find(c => c.id === id);
+            if (!card) return;
+
+            detailContent.innerHTML = `
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <p class="text-xs font-semibold text-brand-600">${escapeHtml(card.company || '')}</p>
+                        <h3 class="text-xl font-bold text-slate-900 mt-0.5">${escapeHtml(card.name)}</h3>
+                        <p class="text-sm text-slate-500">${escapeHtml(card.title || '')}</p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                        <button type="button" onclick="editCard('${card.id}')" class="p-2 text-slate-500 hover:text-brand-600 hover:bg-brand-50 rounded-lg" title="編集">
+                            <i data-lucide="pencil" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" onclick="deleteCard('${card.id}')" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg" title="削除">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+                ${card.image ? `<img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-full max-h-60 object-contain bg-slate-50 rounded-xl border border-slate-200" onclick="event.stopPropagation(); openLightbox('${card.id}')">` : ''}
+                <div class="space-y-2 text-sm text-slate-700 border-t border-slate-100 pt-3">
+                    ${card.email ? `<div class="flex items-center gap-2"><i data-lucide="mail" class="w-4 h-4 text-slate-400 shrink-0"></i><span class="break-all">${escapeHtml(card.email)}</span></div>` : ''}
+                    ${card.phone ? `<div class="flex items-center gap-2"><i data-lucide="phone" class="w-4 h-4 text-slate-400 shrink-0"></i><span>${escapeHtml(card.phone)}</span></div>` : ''}
+                    ${card.address ? `<div class="flex items-start gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span>${escapeHtml(card.address)}</span></div>` : ''}
+                    ${card.notes ? `<div class="flex items-start gap-2"><i data-lucide="sticky-note" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span class="whitespace-pre-wrap">${escapeHtml(card.notes)}</span></div>` : ''}
+                </div>
+                <p class="text-[11px] text-center text-slate-400 pt-1">画面をクリックすると一覧に戻ります</p>
+            `;
+            detailModal.classList.remove('hidden');
+            detailModal.classList.add('flex');
+            lucide.createIcons();
+        };
+
+        detailModal.addEventListener('click', () => {
+            detailModal.classList.add('hidden');
+            detailModal.classList.remove('flex');
+        });
+
+        // ===== モーダル開閉・CRUD =====
+        function openAddModal() {
+            cardForm.reset();
+            document.getElementById('cardId').value = '';
+            modalTitle.textContent = '名刺をスキャン・登録';
+            currentPreviewDataUrl = '';
+            currentBaseImageDataUrl = '';
+            currentOriginalImageDataUrl = '';
+            previewContainer.classList.add('hidden');
+            previewImage.src = '';
             cardModal.classList.remove('hidden');
             cardModal.classList.add('flex');
         }
@@ -539,229 +574,242 @@
             stopCamera();
             cardModal.classList.add('hidden');
             cardModal.classList.remove('flex');
-            cardForm.reset();
-            document.getElementById('editCardId').value = '';
-            clearPreviewImage();
         }
 
-        document.getElementById('openAddModalBtn').addEventListener('click', () => openModal(false));
-        document.getElementById('closeModalBtn').addEventListener('click', closeModal);
-        document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
-
-        // --- API設定モーダル制御 ---
-        const settingsModal = document.getElementById('settingsModal');
-        const apiKeyInput = document.getElementById('apiKeyInput');
-
-        function openSettingsModal() {
-            apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
-            settingsModal.classList.remove('hidden');
-            settingsModal.classList.add('flex');
-        }
-
-        function closeSettingsModal() {
-            settingsModal.classList.add('hidden');
-            settingsModal.classList.remove('flex');
-        }
-
-        document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
-        document.getElementById('closeSettingsBtn').addEventListener('click', closeSettingsModal);
-        document.getElementById('cancelSettingsBtn').addEventListener('click', closeSettingsModal);
-        document.getElementById('saveSettingsBtn').addEventListener('click', () => {
-            const key = apiKeyInput.value.trim();
-            if (key) {
-                localStorage.setItem(API_KEY_STORAGE_KEY, key);
-                showToast('APIキーを保存しました');
+        window.editCard = function(id) {
+            detailModal.classList.add('hidden');
+            detailModal.classList.remove('flex');
+            const card = cards.find(c => c.id === id);
+            if (!card) return;
+            document.getElementById('cardId').value = card.id;
+            document.getElementById('inputName').value = card.name || '';
+            document.getElementById('inputCompany').value = card.company || '';
+            document.getElementById('inputTitle').value = card.title || '';
+            document.getElementById('inputEmail').value = card.email || '';
+            document.getElementById('inputPhone').value = card.phone || '';
+            document.getElementById('inputAddress').value = card.address || '';
+            document.getElementById('inputNotes').value = card.notes || '';
+            modalTitle.textContent = '名刺を編集';
+            if (card.image) {
+                currentOriginalImageDataUrl = card.image;
+                currentBaseImageDataUrl = card.image;
+                currentPreviewDataUrl = card.image;
+                previewImage.src = card.image;
+                previewContainer.classList.remove('hidden');
             } else {
-                localStorage.removeItem(API_KEY_STORAGE_KEY);
-                showToast('APIキーを削除しました');
+                previewContainer.classList.add('hidden');
             }
-            closeSettingsModal();
+            cardModal.classList.remove('hidden');
+            cardModal.classList.add('flex');
+        };
+
+        window.deleteCard = async function(id) {
+            await deleteCardFromDB(id);
+            cards = cards.filter(c => c.id !== id);
+            detailModal.classList.add('hidden');
+            detailModal.classList.remove('flex');
+            renderCards();
+            showToast('名刺を削除しました');
+        };
+
+        cardForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('cardId').value;
+            const name = document.getElementById('inputName').value.trim();
+            if (!name) return;
+
+            const existing = id ? cards.find(c => c.id === id) : null;
+            const cardData = {
+                id: id || ('card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+                name,
+                company: document.getElementById('inputCompany').value.trim(),
+                title: document.getElementById('inputTitle').value.trim(),
+                email: document.getElementById('inputEmail').value.trim(),
+                phone: document.getElementById('inputPhone').value.trim(),
+                address: document.getElementById('inputAddress').value.trim(),
+                notes: document.getElementById('inputNotes').value.trim(),
+                image: currentPreviewDataUrl || '',
+                createdAt: existing ? existing.createdAt : Date.now()
+            };
+
+            try {
+                await putCardToDB(cardData);
+                if (existing) {
+                    const idx = cards.findIndex(c => c.id === id);
+                    cards[idx] = cardData;
+                    showToast('名刺を更新しました');
+                } else {
+                    cards.push(cardData);
+                    showToast('名刺を保存しました');
+                }
+                closeModal();
+                renderCards();
+            } catch (err) {
+                console.error(err);
+                showToast('保存に失敗しました（容量を確認してください）');
+            }
         });
 
-        // --- カメラ機能 ---
-        document.getElementById('startCameraBtn').addEventListener('click', async () => {
+        // ===== 全画面カメラ制御 =====
+        async function startCamera() {
             try {
-                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    showToast('お使いのブラウザはカメラ機能に対応していません。画像選択をご利用ください。');
-                    return;
-                }
                 mediaStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
+                    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
                     audio: false
                 });
                 cameraVideo.srcObject = mediaStream;
-                cameraContainer.classList.remove('hidden');
-                // 全画面表示中の背景スクロールを防止
-                document.body.classList.add('overflow-hidden');
+                cameraOverlay.classList.remove('hidden');
+                cameraOverlay.classList.add('flex');
                 lucide.createIcons();
             } catch (err) {
                 console.error(err);
-                showToast('カメラの起動に失敗しました。権限を確認してください。');
+                showToast('カメラを起動できませんでした。権限をご確認ください');
             }
-        });
+        }
 
         function stopCamera() {
             if (mediaStream) {
-                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream.getTracks().forEach(t => t.stop());
                 mediaStream = null;
             }
             cameraVideo.srcObject = null;
-            cameraContainer.classList.add('hidden');
-            document.body.classList.remove('overflow-hidden');
+            cameraOverlay.classList.add('hidden');
+            cameraOverlay.classList.remove('flex');
         }
 
-        document.getElementById('stopCameraBtn').addEventListener('click', stopCamera);
-
-        document.getElementById('capturePhotoBtn').addEventListener('click', () => {
-            if (!mediaStream) return;
-            const vw = cameraVideo.videoWidth;
-            const vh = cameraVideo.videoHeight;
-
-            // 中央の名刺ガイド枠（比率1.65:1）に合わせてトリミング
-            const targetRatio = 1.65;
-            let sx = 0, sy = 0, sw = vw, sh = vh;
-            if (vw / vh > targetRatio) {
-                sh = vh * 0.72;
-                sw = sh * targetRatio;
-            } else {
-                sw = vw * 0.88;
-                sh = sw / targetRatio;
+        capturePhotoBtn.addEventListener('click', () => {
+            if (!cameraVideo.videoWidth) return;
+            const canvas = document.createElement('canvas');
+            const maxDim = 1280;
+            let vw = cameraVideo.videoWidth;
+            let vh = cameraVideo.videoHeight;
+            if (vw > maxDim || vh > maxDim) {
+                const scale = maxDim / Math.max(vw, vh);
+                vw = Math.round(vw * scale);
+                vh = Math.round(vh * scale);
             }
-            sx = (vw - sw) / 2;
-            sy = (vh - sh) / 2;
-
-            // 300枚保存向けに最大幅825px・品質0.72で軽量化
-            const maxDim = 825;
-            const width = Math.min(Math.round(sw), maxDim);
-            const height = Math.round(width / targetRatio);
-
-            captureCanvas.width = width;
-            captureCanvas.height = height;
-            const ctx = captureCanvas.getContext('2d');
-            ctx.drawImage(cameraVideo, sx, sy, sw, sh, 0, 0, width, height);
-
-            const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.72);
+            canvas.width = vw;
+            canvas.height = vh;
+            canvas.getContext('2d').drawImage(cameraVideo, 0, 0, vw, vh);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
             stopCamera();
-            originalImageDataUrl = dataUrl;
-            setPreviewImage(dataUrl);
-            analyzeBusinessCardWithAI(dataUrl);
+            handleNewImage(dataUrl);
         });
 
-        function setPreviewImage(dataUrl, saveAsOriginal = true) {
-            currentImageDataUrl = dataUrl;
-            if (saveAsOriginal) originalImageDataUrl = dataUrl;
-            cardImagePreview.src = dataUrl;
-            previewContainer.classList.remove('hidden');
-        }
+        startCameraBtn.addEventListener('click', startCamera);
+        closeCameraBtn.addEventListener('click', stopCamera);
 
-        function clearPreviewImage() {
-            currentImageDataUrl = '';
-            originalImageDataUrl = '';
-            cardImagePreview.src = '';
-            previewContainer.classList.add('hidden');
-        }
-
-        document.getElementById('removeImageBtn').addEventListener('click', clearPreviewImage);
-
-        // --- 画像ファイル選択時の処理 ---
-        document.getElementById('imageFileInput').addEventListener('change', (e) => {
-            const file = e.target.files?.[0];
+        // ===== 画像選択＆リサイズ =====
+        imageFileInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
             if (!file) return;
-
             const reader = new FileReader();
-            reader.onload = (event) => {
+            reader.onload = (ev) => {
                 const img = new Image();
                 img.onload = () => {
-                    // 高解像度画像による通信エラー・容量超過を防ぐため最大幅/高さを1280pxにリサイズ
                     const maxDim = 1280;
                     let w = img.width;
                     let h = img.height;
                     if (w > maxDim || h > maxDim) {
-                        if (w >= h) {
-                            h = Math.round((h * maxDim) / w);
-                            w = maxDim;
-                        } else {
-                            w = Math.round((w * maxDim) / h);
-                            h = maxDim;
-                        }
+                        const scale = maxDim / Math.max(w, h);
+                        w = Math.round(w * scale);
+                        h = Math.round(h * scale);
                     }
                     const canvas = document.createElement('canvas');
                     canvas.width = w;
                     canvas.height = h;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, w, h);
-
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-                    originalImageDataUrl = dataUrl;
-                    setPreviewImage(dataUrl);
-                    analyzeBusinessCardWithAI(dataUrl);
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    handleNewImage(dataUrl);
                 };
-                img.onerror = () => {
-                    showToast('画像の読み込みに失敗しました。JPEGまたはPNG形式をお試しください。');
-                };
-                img.src = event.target.result;
-            };
-            reader.onerror = () => {
-                showToast('ファイルの読み込みに失敗しました。');
+                img.src = ev.target.result;
             };
             reader.readAsDataURL(file);
-
-            // 同じ画像を連続で選択できるように値をリセット
             e.target.value = '';
         });
 
-        // --- 画像の手動回転・リセット ---
-        function rotateCurrentImage(deg) {
-            if (!currentImageDataUrl) return;
+        function handleNewImage(dataUrl) {
+            currentOriginalImageDataUrl = dataUrl;
+            currentBaseImageDataUrl = dataUrl;
+            currentPreviewDataUrl = dataUrl;
+            previewImage.src = dataUrl;
+            previewContainer.classList.remove('hidden');
+            runOcrAndAutoCrop(dataUrl);
+        }
+
+        // ===== 手動回転・リセット =====
+        function rotateImage(deg) {
+            if (!currentPreviewDataUrl) return;
             const img = new Image();
             img.onload = () => {
-                const rad = deg * Math.PI / 180;
-                const is90 = Math.abs(deg) === 90;
-                const w = is90 ? img.height : img.width;
-                const h = is90 ? img.width : img.height;
+                const rad = (deg * Math.PI) / 180;
+                const sin = Math.abs(Math.sin(rad));
+                const cos = Math.abs(Math.cos(rad));
+                const w = img.width;
+                const h = img.height;
+                const nw = Math.round(w * cos + h * sin);
+                const nh = Math.round(w * sin + h * cos);
                 const canvas = document.createElement('canvas');
-                canvas.width = w;
-                canvas.height = h;
+                canvas.width = nw;
+                canvas.height = nh;
                 const ctx = canvas.getContext('2d');
                 ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, w, h);
-                ctx.translate(w / 2, h / 2);
+                ctx.fillRect(0, 0, nw, nh);
+                ctx.translate(nw / 2, nh / 2);
                 ctx.rotate(rad);
-                ctx.drawImage(img, -img.width / 2, -img.height / 2);
-                setPreviewImage(canvas.toDataURL('image/jpeg', 0.72), false);
+                ctx.drawImage(img, -w / 2, -h / 2);
+                currentPreviewDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                previewImage.src = currentPreviewDataUrl;
             };
-            img.src = currentImageDataUrl;
+            img.src = currentPreviewDataUrl;
         }
-        document.getElementById('rotateLeftBtn').addEventListener('click', () => rotateCurrentImage(-1));
-        document.getElementById('rotateRightBtn').addEventListener('click', () => rotateCurrentImage(1));
-        document.getElementById('rotate90Btn').addEventListener('click', () => rotateCurrentImage(90));
-        document.getElementById('resetImageBtn').addEventListener('click', () => {
-            if (originalImageDataUrl) setPreviewImage(originalImageDataUrl, false);
+
+        rotateLeft1Btn.addEventListener('click', () => rotateImage(-1));
+        rotateRight1Btn.addEventListener('click', () => rotateImage(1));
+        rotate90Btn.addEventListener('click', () => rotateImage(90));
+        resetImageBtn.addEventListener('click', () => {
+            if (!currentOriginalImageDataUrl) return;
+            currentPreviewDataUrl = currentOriginalImageDataUrl;
+            previewImage.src = currentOriginalImageDataUrl;
         });
 
-        // --- 射影変換（台形補正）による名刺の水平・垂直補正＆トリミング ---
-        function solveLinearSystem8(A, b) {
+        // ===== 射影変換（横長・縦長の向きを自動維持して名刺サイズにトリミング） =====
+        function computeHomography(src, dst) {
+            // 8x8連立一次方程式をガウス消去法で解く（dst -> src の逆変換行列）
+            const A = [];
+            const b = [];
+            for (let i = 0; i < 4; i++) {
+                const sx = dst[i].x, sy = dst[i].y;
+                const dx = src[i].x, dy = src[i].y;
+                A.push([sx, sy, 1, 0, 0, 0, -dx * sx, -dx * sy]);
+                b.push(dx);
+                A.push([0, 0, 0, sx, sy, 1, -dy * sx, -dy * sy]);
+                b.push(dy);
+            }
             const n = 8;
-            const M = A.map((row, i) => [...row, b[i]]);
             for (let i = 0; i < n; i++) {
                 let maxRow = i;
                 for (let k = i + 1; k < n; k++) {
-                    if (Math.abs(M[k][i]) > Math.abs(M[maxRow][i])) maxRow = k;
+                    if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
                 }
-                [M[i], M[maxRow]] = [M[maxRow], M[i]];
-                if (Math.abs(M[i][i]) < 1e-12) return null;
+                [A[i], A[maxRow]] = [A[maxRow], A[i]];
+                [b[i], b[maxRow]] = [b[maxRow], b[i]];
+                if (Math.abs(A[i][i]) < 1e-10) return null;
                 for (let k = i + 1; k < n; k++) {
-                    const factor = M[k][i] / M[i][i];
-                    for (let j = i; j <= n; j++) M[k][j] -= factor * M[i][j];
+                    const c = -A[k][i] / A[i][i];
+                    for (let j = i; j < n; j++) {
+                        A[k][j] += c * A[i][j];
+                    }
+                    b[k] += c * b[i];
                 }
             }
-            const x = new Array(n).fill(0);
+            const h = new Array(n).fill(0);
             for (let i = n - 1; i >= 0; i--) {
-                x[i] = M[i][n];
-                for (let j = i + 1; j < n; j++) x[i] -= M[i][j] * x[j];
-                x[i] /= M[i][i];
+                let sum = b[i];
+                for (let j = i + 1; j < n; j++) sum -= A[i][j] * h[j];
+                h[i] = sum / A[i][i];
             }
-            return x;
+            return [...h, 1];
         }
 
         function warpBusinessCard(dataUrl, corners) {
@@ -779,8 +827,18 @@
                     const br = pt(corners.bottomRight);
                     const bl = pt(corners.bottomLeft);
 
-                    const dw = 825;
-                    const dh = 500;
+                    // 検出した四隅の辺の長さから、横長名刺か縦長名刺かを自動判定
+                    const topWidth = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+                    const bottomWidth = Math.hypot(br.x - bl.x, br.y - bl.y);
+                    const leftHeight = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+                    const rightHeight = Math.hypot(br.x - tr.x, br.y - tr.y);
+                    const avgWidth = (topWidth + bottomWidth) / 2;
+                    const avgHeight = (leftHeight + rightHeight) / 2;
+                    const isPortrait = avgHeight > avgWidth * 1.05;
+
+                    // 比率（91:55）を維持したまま、横長は 825x500、縦長は 500x825 で出力
+                    const dw = isPortrait ? 500 : 825;
+                    const dh = isPortrait ? 825 : 500;
                     const dst = [
                         { x: 0, y: 0 },
                         { x: dw, y: 0 },
@@ -788,19 +846,8 @@
                         { x: 0, y: dh }
                     ];
                     const src = [tl, tr, br, bl];
-
-                    const A = [];
-                    const b = [];
-                    for (let i = 0; i < 4; i++) {
-                        const dx = dst[i].x, dy = dst[i].y;
-                        const sx = src[i].x, sy = src[i].y;
-                        A.push([dx, dy, 1, 0, 0, 0, -dx * sx, -dy * sx]);
-                        b.push(sx);
-                        A.push([0, 0, 0, dx, dy, 1, -dx * sy, -dy * sy]);
-                        b.push(sy);
-                    }
-                    const h = solveLinearSystem8(A, b);
-                    if (!h) return resolve(dataUrl);
+                    const H = computeHomography(src, dst);
+                    if (!H) return resolve(dataUrl);
 
                     const srcCanvas = document.createElement('canvas');
                     srcCanvas.width = sw;
@@ -818,14 +865,12 @@
 
                     for (let y = 0; y < dh; y++) {
                         for (let x = 0; x < dw; x++) {
-                            const denom = h[6] * x + h[7] * y + 1;
-                            const u = (h[0] * x + h[1] * y + h[2]) / denom;
-                            const v = (h[3] * x + h[4] * y + h[5]) / denom;
-                            const ui = Math.round(u);
-                            const vi = Math.round(v);
+                            const denom = H[6] * x + H[7] * y + H[8];
+                            const sx = Math.round((H[0] * x + H[1] * y + H[2]) / denom);
+                            const sy = Math.round((H[3] * x + H[4] * y + H[5]) / denom);
                             const di = (y * dw + x) * 4;
-                            if (ui >= 0 && ui < sw && vi >= 0 && vi < sh) {
-                                const si = (vi * sw + ui) * 4;
+                            if (sx >= 0 && sx < sw && sy >= 0 && sy < sh) {
+                                const si = (sy * sw + sx) * 4;
                                 dstData[di] = srcData[si];
                                 dstData[di + 1] = srcData[si + 1];
                                 dstData[di + 2] = srcData[si + 2];
@@ -839,191 +884,128 @@
                         }
                     }
                     dstCtx.putImageData(dstImg, 0, 0);
-                    resolve(dstCanvas.toDataURL('image/jpeg', 0.72));
+                    resolve(dstCanvas.toDataURL('image/jpeg', 0.78));
                 };
                 img.onerror = () => resolve(dataUrl);
                 img.src = dataUrl;
             });
         }
 
-        // --- Gemini APIによる名刺AI解析 (OCR・構造化抽出・四隅検出) ---
-        async function analyzeBusinessCardWithAI(dataUrl) {
-            aiLoadingOverlay.classList.remove('hidden');
+        // ===== Gemini API OCR＆四隅検出 =====
+        async function runOcrAndAutoCrop(dataUrl) {
+            const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+            if (!apiKey) {
+                showToast('右上の歯車アイコンからGemini APIキーを設定してください');
+                return;
+            }
+
+            ocrLoading.classList.remove('hidden');
             try {
                 const base64Data = dataUrl.split(',')[1];
-                const mimeType = dataUrl.split(';')[0].split(':')[1] || 'image/jpeg';
-                
-                const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const prompt = `この名刺画像から文字情報と、名刺の紙そのものの4つの角の正規化座標（0〜1000）をJSONで返してください。
+文字が斜めにデザインされていても、座標は「名刺の紙の四隅」を返してください。
+必ず以下のJSON形式のみを出力してください。
+{
+  "name": "氏名",
+  "company": "会社名",
+  "title": "部署・役職",
+  "email": "メールアドレス",
+  "phone": "電話番号",
+  "address": "住所",
+  "notes": "",
+  "corners": {
+    "topLeft": {"x": 0, "y": 0},
+    "topRight": {"x": 1000, "y": 0},
+    "bottomRight": {"x": 1000, "y": 1000},
+    "bottomLeft": {"x": 0, "y": 1000}
+  }
+}`;
 
-                const payload = {
-                    contents: [{
-                        role: "user",
-                        parts: [
-                            { text: "この名刺の画像から以下の文字情報をJSON形式で抽出してください。読み取れない項目は空文字にしてください。同時に、名刺の紙そのものの4つの角（topLeft: 左上, topRight: 右上, bottomRight: 右下, bottomLeft: 左下）の座標を、画像全体を0〜1000とした正規化座標でcornersに返してください。文字の向きではなく名刺の縁の四隅を正確に検出してください。" },
-                            { inlineData: { mimeType: mimeType, data: base64Data } }
-                        ]
-                    }],
-                    generationConfig: {
-                        responseMimeType: "application/json",
-                        responseSchema: {
-                            type: "OBJECT",
-                            properties: {
-                                name: { type: "STRING" },
-                                company: { type: "STRING" },
-                                title: { type: "STRING" },
-                                email: { type: "STRING" },
-                                phone: { type: "STRING" },
-                                website: { type: "STRING" },
-                                address: { type: "STRING" },
-                                corners: {
-                                    type: "OBJECT",
-                                    properties: {
-                                        topLeft: { type: "OBJECT", properties: { x: { type: "NUMBER" }, y: { type: "NUMBER" } } },
-                                        topRight: { type: "OBJECT", properties: { x: { type: "NUMBER" }, y: { type: "NUMBER" } } },
-                                        bottomRight: { type: "OBJECT", properties: { x: { type: "NUMBER" }, y: { type: "NUMBER" } } },
-                                        bottomLeft: { type: "OBJECT", properties: { x: { type: "NUMBER" }, y: { type: "NUMBER" } } }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                };
-
-                const response = await fetch(apiUrl, {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const res = await fetch(apiUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [
+                                { text: prompt },
+                                { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+                            ]
+                        }],
+                        generationConfig: {
+                            responseMimeType: 'application/json'
+                        }
+                    })
                 });
 
-                if (!response.ok) {
-                    const errBody = await response.json().catch(() => ({}));
-                    const errMsg = errBody.error?.message || `HTTP ${response.status}`;
-                    throw new Error(errMsg);
+                if (!res.ok) {
+                    throw new Error(`APIエラー (${res.status})`);
                 }
+                const json = await res.json();
+                const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+                const parsed = JSON.parse(text);
 
-                const result = await response.json();
-                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (parsed.name) document.getElementById('inputName').value = parsed.name;
+                if (parsed.company) document.getElementById('inputCompany').value = parsed.company;
+                if (parsed.title) document.getElementById('inputTitle').value = parsed.title;
+                if (parsed.email) document.getElementById('inputEmail').value = parsed.email;
+                if (parsed.phone) document.getElementById('inputPhone').value = parsed.phone;
+                if (parsed.address) document.getElementById('inputAddress').value = parsed.address;
+                if (parsed.notes) document.getElementById('inputNotes').value = parsed.notes;
 
-                if (text) {
-                    const parsed = JSON.parse(text);
-                    if (parsed.name) document.getElementById('fieldName').value = parsed.name;
-                    if (parsed.company) document.getElementById('fieldCompany').value = parsed.company;
-                    if (parsed.title) document.getElementById('fieldTitle').value = parsed.title;
-                    if (parsed.email) document.getElementById('fieldEmail').value = parsed.email;
-                    if (parsed.phone) document.getElementById('fieldPhone').value = parsed.phone;
-                    if (parsed.website) document.getElementById('fieldWebsite').value = parsed.website;
-                    if (parsed.address) document.getElementById('fieldAddress').value = parsed.address;
-
-                    if (parsed.corners) {
-                        const warpedUrl = await warpBusinessCard(dataUrl, parsed.corners);
-                        setPreviewImage(warpedUrl, false);
-                        showToast('名刺の傾きを補正し、文字を読み取りました！');
-                    } else {
-                        showToast('AIによる名刺の読み取りが完了しました！');
-                    }
+                if (parsed.corners) {
+                    const warped = await warpBusinessCard(dataUrl, parsed.corners);
+                    currentBaseImageDataUrl = warped;
+                    currentPreviewDataUrl = warped;
+                    previewImage.src = warped;
                 }
+                showToast('名刺の読み取りと補正が完了しました');
             } catch (err) {
-                console.error('AI解析エラー:', err);
-                const savedKey = localStorage.getItem(API_KEY_STORAGE_KEY);
-                if (!savedKey && err.message && (err.message.includes('API key') || err.message.includes('403') || err.message.includes('400'))) {
-                    showToast('右上の「API設定」からGemini APIキーを入力してください。', 5000);
-                } else {
-                    showToast(`読み取りに失敗しました: ${err.message}`, 4000);
-                }
+                console.error(err);
+                showToast('読み取りが失敗しました。APIキーや通信をご確認ください');
             } finally {
-                aiLoadingOverlay.classList.add('hidden');
+                ocrLoading.classList.add('hidden');
             }
         }
 
-        // --- 保存・編集・削除 ---
-        cardForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const editId = document.getElementById('editCardId').value;
-            const existing = editId ? cards.find(c => c.id === editId) : null;
-            const cardData = {
-                id: editId || 'card-' + Date.now(),
-                name: document.getElementById('fieldName').value.trim(),
-                company: document.getElementById('fieldCompany').value.trim(),
-                title: document.getElementById('fieldTitle').value.trim(),
-                email: document.getElementById('fieldEmail').value.trim(),
-                phone: document.getElementById('fieldPhone').value.trim(),
-                website: document.getElementById('fieldWebsite').value.trim(),
-                address: document.getElementById('fieldAddress').value.trim(),
-                memo: document.getElementById('fieldMemo').value.trim(),
-                image: currentImageDataUrl,
-                createdAt: existing?.createdAt || new Date().toISOString()
-            };
-
-            try {
-                await putCardToDb(cardData);
-                if (editId) {
-                    const idx = cards.findIndex(c => c.id === editId);
-                    if (idx !== -1) cards[idx] = cardData;
-                    showToast('名刺情報を更新しました');
-                } else {
-                    cards.unshift(cardData);
-                    showToast('名刺を登録しました');
-                }
-                renderCards();
-                closeModal();
-            } catch (err) {
-                console.error(err);
-                showToast('保存に失敗しました。端末の空き容量を確認してください。');
+        // ===== CSV出力 =====
+        exportCsvBtn.addEventListener('click', () => {
+            if (cards.length === 0) {
+                showToast('出力する名刺がありません');
+                return;
             }
+            const headers = ['氏名', '会社名', '部署・役職', 'メールアドレス', '電話番号', '住所', 'メモ'];
+            const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+            const rows = cards.map(c => [c.name, c.company, c.title, c.email, c.phone, c.address, c.notes].map(esc).join(','));
+            const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `snapcard_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
         });
 
-        window.editCard = function(id) {
-            const card = cards.find(c => c.id === id);
-            if (!card) return;
-            document.getElementById('editCardId').value = card.id;
-            document.getElementById('fieldName').value = card.name || '';
-            document.getElementById('fieldCompany').value = card.company || '';
-            document.getElementById('fieldTitle').value = card.title || '';
-            document.getElementById('fieldEmail').value = card.email || '';
-            document.getElementById('fieldPhone').value = card.phone || '';
-            document.getElementById('fieldWebsite').value = card.website || '';
-            document.getElementById('fieldAddress').value = card.address || '';
-            document.getElementById('fieldMemo').value = card.memo || '';
-            if (card.image) {
-                setPreviewImage(card.image);
-            } else {
-                clearPreviewImage();
-            }
-            openModal(true);
-        };
-
-        window.deleteCard = async function(id) {
-            try {
-                await deleteCardFromDb(id);
-                cards = cards.filter(c => c.id !== id);
-                renderCards();
-                showToast('名刺を削除しました');
-            } catch (err) {
-                console.error(err);
-                showToast('削除に失敗しました');
-            }
-        };
-
-        // --- 検索・ソート操作 ---
+        // ===== イベントリスナー =====
+        openAddModalBtn.addEventListener('click', openAddModal);
+        closeModalBtn.addEventListener('click', closeModal);
+        cancelModalBtn.addEventListener('click', closeModal);
         searchInput.addEventListener('input', renderCards);
 
         document.querySelectorAll('.sort-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                currentSort = btn.dataset.sort;
+                sortField = btn.dataset.sort;
                 document.querySelectorAll('.sort-btn').forEach(b => {
-                    const isActive = b.dataset.sort === currentSort;
-                    b.className = isActive
-                        ? 'sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm'
-                        : 'sort-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-600 hover:text-slate-900';
+                    b.classList.remove('bg-white', 'text-brand-700', 'shadow-sm');
+                    b.classList.add('text-slate-600');
                 });
+                btn.classList.add('bg-white', 'text-brand-700', 'shadow-sm');
+                btn.classList.remove('text-slate-600');
                 renderCards();
             });
         });
 
-        const sortOrderBtn = document.getElementById('sortOrderBtn');
-        const sortOrderIcon = document.getElementById('sortOrderIcon');
-        const sortOrderLabel = document.getElementById('sortOrderLabel');
         sortOrderBtn.addEventListener('click', () => {
             sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
             sortOrderLabel.textContent = sortOrder === 'asc' ? '昇順' : '降順';
@@ -1032,138 +1014,35 @@
             renderCards();
         });
 
-        // --- 画像拡大表示 (Lightbox) ---
-        const imageLightbox = document.getElementById('imageLightbox');
-        const lightboxImage = document.getElementById('lightboxImage');
-
-        window.openLightbox = function(id) {
-            const card = cards.find(c => c.id === id);
-            if (!card || !card.image) return;
-            lightboxImage.src = card.image;
-            imageLightbox.classList.remove('hidden');
-            imageLightbox.classList.add('flex');
-        };
-
-        imageLightbox.addEventListener('click', () => {
-            imageLightbox.classList.add('hidden');
-            imageLightbox.classList.remove('flex');
-            lightboxImage.src = '';
+        openApiSettingsBtn.addEventListener('click', () => {
+            apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) || '';
+            apiSettingsModal.classList.remove('hidden');
+            apiSettingsModal.classList.add('flex');
+        });
+        closeApiSettingsBtn.addEventListener('click', () => {
+            apiSettingsModal.classList.add('hidden');
+            apiSettingsModal.classList.remove('flex');
+        });
+        saveApiKeyBtn.addEventListener('click', () => {
+            localStorage.setItem(API_KEY_STORAGE, apiKeyInput.value.trim());
+            apiSettingsModal.classList.add('hidden');
+            apiSettingsModal.classList.remove('flex');
+            showToast('APIキーを保存しました');
         });
 
-        // --- 全情報表示 (Detail Modal) ---
-        const detailModal = document.getElementById('detailModal');
-        const detailCardContent = document.getElementById('detailCardContent');
-
-        window.openDetail = function(id) {
-            const card = cards.find(c => c.id === id);
-            if (!card) return;
-            const imgHtml = card.image
-                ? `<div class="bg-slate-100 border-b border-slate-200"><img src="${card.image}" alt="${escapeHtml(card.name)}" class="w-full max-h-52 object-contain mx-auto"></div>`
-                : `<div class="h-2 bg-gradient-to-r from-indigo-500 to-purple-500"></div>`;
-
-            detailCardContent.innerHTML = `
-                ${imgHtml}
-                <div class="p-5 space-y-3">
-                    <div>
-                        <p class="text-xs font-semibold text-indigo-600">${escapeHtml(card.company || '会社名未登録')}</p>
-                        <h3 class="text-xl font-bold text-slate-900">${escapeHtml(card.name)}</h3>
-                        ${card.title ? `<p class="text-sm text-slate-500">${escapeHtml(card.title)}</p>` : ''}
-                    </div>
-                    <div class="space-y-2 text-sm text-slate-700 pt-2 border-t border-slate-100">
-                        ${card.email ? `<div class="flex items-center gap-2"><i data-lucide="mail" class="w-4 h-4 text-slate-400 shrink-0"></i><a href="mailto:${escapeHtml(card.email)}" onclick="event.stopPropagation()" class="text-indigo-600 hover:underline truncate">${escapeHtml(card.email)}</a></div>` : ''}
-                        ${card.phone ? `<div class="flex items-center gap-2"><i data-lucide="phone" class="w-4 h-4 text-slate-400 shrink-0"></i><a href="tel:${escapeHtml(card.phone)}" onclick="event.stopPropagation()" class="text-indigo-600 hover:underline">${escapeHtml(card.phone)}</a></div>` : ''}
-                        ${card.website ? `<div class="flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4 text-slate-400 shrink-0"></i><a href="${escapeHtml(card.website)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-indigo-600 hover:underline truncate">${escapeHtml(card.website)}</a></div>` : ''}
-                        ${card.address ? `<div class="flex items-start gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span>${escapeHtml(card.address)}</span></div>` : ''}
-                        ${card.memo ? `<div class="pt-2 border-t border-slate-100 text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(card.memo)}</div>` : ''}
-                    </div>
-                    <div class="flex items-center justify-between pt-3 border-t border-slate-100">
-                        <span class="text-[11px] text-slate-400">画面をタップして一覧に戻る</span>
-                        <div class="flex items-center gap-2">
-                            <button type="button" onclick="event.stopPropagation(); closeDetail(); editCard('${card.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">編集</button>
-                            <button type="button" onclick="event.stopPropagation(); closeDetail(); deleteCard('${card.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-600">削除</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-            detailModal.classList.remove('hidden');
-            detailModal.classList.add('flex');
+        // ===== 初期化 =====
+        async function init() {
             lucide.createIcons();
-        };
-
-        window.closeDetail = function() {
-            detailModal.classList.add('hidden');
-            detailModal.classList.remove('flex');
-        };
-
-        detailModal.addEventListener('click', closeDetail);
-
-        // --- JSONバックアップ・復元（画像含む） ---
-        document.getElementById('exportJsonBtn').addEventListener('click', () => {
-            if (cards.length === 0) {
-                showToast('出力する名刺データがありません');
-                return;
+            try {
+                await migrateFromLocalStorageIfNeeded();
+                cards = await loadAllCardsFromDB();
+            } catch (e) {
+                console.error('DB読み込みエラー:', e);
+                cards = [];
             }
-            const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), cards }, null, 2);
-            const blob = new Blob([payload], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `snapcard_backup_${new Date().toISOString().slice(0, 10)}.json`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('JSONバックアップを出力しました');
-        });
-
-        document.getElementById('importJsonInput').addEventListener('change', (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async (ev) => {
-                try {
-                    const data = JSON.parse(ev.target.result);
-                    const imported = Array.isArray(data) ? data : data.cards;
-                    if (!Array.isArray(imported)) throw new Error('形式が不正です');
-                    const map = new Map(cards.map(c => [c.id, c]));
-                    imported.forEach(c => {
-                        if (c && c.id && c.name) map.set(c.id, c);
-                    });
-                    cards = Array.from(map.values());
-                    await replaceAllCardsInDb(cards);
-                    renderCards();
-                    showToast(`${imported.length}件の名刺データを反映しました`);
-                } catch (err) {
-                    console.error(err);
-                    showToast('JSONの読み込みに失敗しました');
-                }
-            };
-            reader.readAsText(file);
-            e.target.value = '';
-        });
-
-        // --- CSVエクスポート ---
-        function exportCsv() {
-            if (cards.length === 0) {
-                showToast('出力する名刺データがありません');
-                return;
-            }
-            const headers = ['氏名', '会社名', '部署・役職', 'メールアドレス', '電話番号', 'Webサイト', '住所', 'メモ'];
-            const rows = cards.map(c => [
-                c.name, c.company, c.title, c.email, c.phone, c.website, c.address, c.memo
-            ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
-            
-            const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `business_cards_${new Date().toISOString().slice(0,10)}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('CSVファイルを出力しました');
+            renderCards();
         }
-
-        document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
-        document.getElementById('exportCsvMobileBtn').addEventListener('click', exportCsv);
+        init();
     </script>
 </body>
 </html>
