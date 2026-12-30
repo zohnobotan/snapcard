@@ -159,20 +159,6 @@
                         </label>
                     </div>
 
-                    <!-- カメラプレビューコンテナ -->
-                    <div id="cameraContainer" class="hidden relative rounded-xl overflow-hidden bg-black aspect-[16/10]">
-                        <video id="cameraVideo" autoplay playsinline class="w-full h-full"></video>
-                        <div class="absolute inset-0 border-2 border-white/40 rounded-xl m-4 pointer-events-none"></div>
-                        <div class="absolute bottom-3 inset-x-0 flex justify-center gap-3">
-                            <button type="button" id="capturePhotoBtn" class="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-lg flex items-center gap-2">
-                                <i data-lucide="aperture" class="w-4 h-4"></i> 撮影する
-                            </button>
-                            <button type="button" id="stopCameraBtn" class="px-4 py-2 rounded-full bg-white/90 hover:bg-white text-slate-800 text-sm font-medium shadow-lg">
-                                閉じる
-                            </button>
-                        </div>
-                    </div>
-
                     <!-- 撮影・選択済み画像プレビュー & AI解析状態 -->
                     <div id="previewContainer" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
                         <img id="cardImagePreview" src="" alt="名刺プレビュー" class="w-full max-h-56 object-contain mx-auto">
