@@ -66,6 +66,10 @@
             </div>
 
             <div class="flex items-center gap-2">
+                <button id="openSettingsBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors" title="API設定">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">API設定</span>
+                </button>
                 <button id="exportCsvBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors" title="CSV形式でエクスポート">
                     <i data-lucide="download" class="w-4 h-4"></i>
                     <span>CSV出力</span>
@@ -233,6 +237,31 @@
         </div>
     </div>
 
+    <!-- API設定モーダル -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-lg font-bold text-slate-900">Gemini API 設定</h2>
+                <button id="closeSettingsBtn" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    GitHub Pages等の外部サイトでAI名刺読み取り機能を使うには、ご自身のGemini APIキーを入力してください。キーはお使いのブラウザ（localStorage）にのみ保存されます。
+                </p>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Gemini APIキー</label>
+                    <input type="password" id="apiKeyInput" placeholder="AIzaSy..." class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" id="cancelSettingsBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">キャンセル</button>
+                    <button type="button" id="saveSettingsBtn" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-colors">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- トースト通知 (alert()の代わり) -->
     <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-all duration-300 translate-y-2 flex items-center gap-2">
         <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
@@ -242,6 +271,7 @@
     <script>
         // --- 状態管理 ---
         const STORAGE_KEY = 'snapcard_business_cards_v1';
+        const API_KEY_STORAGE_KEY = 'snapcard_gemini_api_key';
         let cards = [];
         let currentSort = 'company'; // 'created' | 'company' | 'name'（標準: 会社順）
         let sortOrder = 'desc';      // 'asc' | 'desc'（標準: 降順）
@@ -440,6 +470,36 @@
         document.getElementById('closeModalBtn').addEventListener('click', closeModal);
         document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
 
+        // --- API設定モーダル制御 ---
+        const settingsModal = document.getElementById('settingsModal');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+
+        function openSettingsModal() {
+            apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            settingsModal.classList.add('hidden');
+            settingsModal.classList.remove('flex');
+        }
+
+        document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
+        document.getElementById('closeSettingsBtn').addEventListener('click', closeSettingsModal);
+        document.getElementById('cancelSettingsBtn').addEventListener('click', closeSettingsModal);
+        document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+            const key = apiKeyInput.value.trim();
+            if (key) {
+                localStorage.setItem(API_KEY_STORAGE_KEY, key);
+                showToast('APIキーを保存しました');
+            } else {
+                localStorage.removeItem(API_KEY_STORAGE_KEY);
+                showToast('APIキーを削除しました');
+            }
+            closeSettingsModal();
+        });
+
         // --- カメラ機能 ---
         document.getElementById('startCameraBtn').addEventListener('click', async () => {
             try {
@@ -542,7 +602,8 @@
                 const base64Data = dataUrl.split(',')[1];
                 const mimeType = dataUrl.split(';')[0].split(':')[1] || 'image/jpeg';
                 
-                const apiKey = "";
+                // 保存されたAPIキーを取得（プレビュー環境では空のままでも動作）
+                const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
                 const payload = {
@@ -576,7 +637,12 @@
                     body: JSON.stringify(payload)
                 });
 
-                if (!response.ok) throw new Error('API request failed');
+                if (!response.ok) {
+                    const errBody = await response.json().catch(() => ({}));
+                    const errMsg = errBody.error?.message || `HTTP ${response.status}`;
+                    throw new Error(errMsg);
+                }
+
                 const result = await response.json();
                 const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
 
@@ -593,7 +659,12 @@
                 }
             } catch (err) {
                 console.error('AI解析エラー:', err);
-                showToast('自動読み取りに失敗しました。手動で入力してください。');
+                const savedKey = localStorage.getItem(API_KEY_STORAGE_KEY);
+                if (!savedKey && err.message && (err.message.includes('API key') || err.message.includes('403') || err.message.includes('400'))) {
+                    showToast('右上の「API設定」からGemini APIキーを入力してください。', 5000);
+                } else {
+                    showToast(`読み取りに失敗しました: ${err.message}`, 4000);
+                }
             } finally {
                 aiLoadingOverlay.classList.add('hidden');
             }
