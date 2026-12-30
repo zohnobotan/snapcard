@@ -706,6 +706,65 @@
                 showToast('名刺を登録しました');
             }
 
+            saveCards();
+            renderCards();
+            closeModal();
+        });
+
+        window.editCard = function(id) {
+            const card = cards.find(c => c.id === id);
+            if (!card) return;
+            document.getElementById('editCardId').value = card.id;
+            document.getElementById('fieldName').value = card.name || '';
+            document.getElementById('fieldCompany').value = card.company || '';
+            document.getElementById('fieldTitle').value = card.title || '';
+            document.getElementById('fieldEmail').value = card.email || '';
+            document.getElementById('fieldPhone').value = card.phone || '';
+            document.getElementById('fieldWebsite').value = card.website || '';
+            document.getElementById('fieldAddress').value = card.address || '';
+            document.getElementById('fieldMemo').value = card.memo || '';
+            if (card.image) {
+                setPreviewImage(card.image);
+            } else {
+                clearPreviewImage();
+            }
+            openModal(true);
+        };
+
+        window.deleteCard = function(id) {
+            cards = cards.filter(c => c.id !== id);
+            saveCards();
+            renderCards();
+            showToast('名刺を削除しました');
+        };
+
+        // --- 検索・ソート操作 ---
+        searchInput.addEventListener('input', renderCards);
+
+        document.querySelectorAll('.sort-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentSort = btn.dataset.sort;
+                document.querySelectorAll('.sort-btn').forEach(b => {
+                    const isActive = b.dataset.sort === currentSort;
+                    b.className = isActive
+                        ? 'sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm'
+                        : 'sort-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-600 hover:text-slate-900';
+                });
+                renderCards();
+            });
+        });
+
+        const sortOrderBtn = document.getElementById('sortOrderBtn');
+        const sortOrderIcon = document.getElementById('sortOrderIcon');
+        const sortOrderLabel = document.getElementById('sortOrderLabel');
+        sortOrderBtn.addEventListener('click', () => {
+            sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+            sortOrderLabel.textContent = sortOrder === 'asc' ? '昇順' : '降順';
+            sortOrderIcon.setAttribute('data-lucide', sortOrder === 'asc' ? 'arrow-up' : 'arrow-down');
+            lucide.createIcons();
+            renderCards();
+        });
+
         // --- 画像拡大表示 (Lightbox) ---
         const imageLightbox = document.getElementById('imageLightbox');
         const lightboxImage = document.getElementById('lightboxImage');
