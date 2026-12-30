@@ -1161,6 +1161,44 @@
         cancelModalBtn.addEventListener('click', closeModal);
         searchInput.addEventListener('input', renderCards);
 
+        function updateSortButtonsUI() {
+            document.querySelectorAll('.sort-btn').forEach(btn => {
+                const isActive = btn.dataset.sort === sortField;
+                btn.classList.toggle('bg-white', isActive);
+                btn.classList.toggle('text-brand-700', isActive);
+                btn.classList.toggle('shadow-sm', isActive);
+                btn.classList.toggle('text-slate-600', !isActive);
+            });
+            if (sortOrderLabel) {
+                sortOrderLabel.textContent = sortOrder === 'asc' ? '昇順' : '降順';
+            }
+            if (sortOrderIcon) {
+                sortOrderIcon.setAttribute('data-lucide', sortOrder === 'asc' ? 'arrow-up' : 'arrow-down');
+                lucide.createIcons();
+            }
+        }
+
+        document.querySelectorAll('.sort-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const nextField = btn.dataset.sort;
+                if (!nextField) return;
+                if (sortField === nextField) {
+                    sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+                } else {
+                    sortField = nextField;
+                    sortOrder = nextField === 'createdAt' ? 'desc' : 'asc';
+                }
+                updateSortButtonsUI();
+                renderCards();
+            });
+        });
+
+        sortOrderBtn.addEventListener('click', () => {
+            sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+            updateSortButtonsUI();
+            renderCards();
+        });
+
         openApiSettingsBtn.addEventListener('click', async () => {
             const key = await loadSavedApiKey();
             apiKeyInput.value = key;
@@ -1208,6 +1246,7 @@
                 cards = [];
             }
             updateApiKeyStatusUI();
+            updateSortButtonsUI();
             renderCards();
         }
         init();
