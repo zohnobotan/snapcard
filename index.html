@@ -939,7 +939,13 @@
                 });
 
                 if (!res.ok) {
-                    throw new Error(`APIエラー (${res.status})`);
+                    let errDetail = '';
+                    try {
+                        const errJson = await res.json();
+                        errDetail = errJson?.error?.message || '';
+                    } catch (_) {}
+                    console.error('Gemini API詳細エラー:', res.status, errDetail);
+                    throw new Error(`APIエラー (${res.status})${errDetail ? ': ' + errDetail : ''}`);
                 }
                 const json = await res.json();
                 const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
@@ -962,7 +968,7 @@
                 showToast('名刺の読み取りと補正が完了しました');
             } catch (err) {
                 console.error(err);
-                showToast('読み取りが失敗しました。APIキーや通信をご確認ください');
+                showToast(err.message || '読み取りが失敗しました。APIキーや通信をご確認ください');
             } finally {
                 ocrLoading.classList.add('hidden');
             }
