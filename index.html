@@ -211,6 +211,18 @@
                         <input id="inputName" type="text" required placeholder="山田 太郎"
                             class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                     </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">苗字フリガナ（カタカナ）</label>
+                            <input id="inputLastNameKana" type="text" placeholder="ヤマダ"
+                                class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">名前フリガナ（カタカナ）</label>
+                            <input id="inputFirstNameKana" type="text" placeholder="タロウ"
+                                class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                    </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">会社名</label>
                         <input id="inputCompany" type="text" placeholder="株式会社サンプル"
@@ -452,7 +464,7 @@
             const query = searchInput.value.trim().toLowerCase();
             let filtered = cards.filter(c => {
                 if (!query) return true;
-                const hay = [c.name, c.company, c.title, c.email, c.phone, c.address, c.notes].join(' ').toLowerCase();
+                const hay = [c.name, c.lastNameKana, c.firstNameKana, c.company, c.title, c.email, c.phone, c.address, c.notes].join(' ').toLowerCase();
                 return hay.includes(query);
             });
 
@@ -462,6 +474,11 @@
                     valA = a.createdAt || 0;
                     valB = b.createdAt || 0;
                     return sortOrder === 'asc' ? valA - valB : valB - valA;
+                } else if (sortField === 'name') {
+                    valA = (a.lastNameKana || a.name || '').toString();
+                    valB = (b.lastNameKana || b.name || '').toString();
+                    const cmp = valA.localeCompare(valB, 'ja');
+                    return sortOrder === 'asc' ? cmp : -cmp;
                 } else {
                     valA = (a[sortField] || '').toString();
                     valB = (b[sortField] || '').toString();
@@ -520,11 +537,13 @@
         window.openDetailModal = function(id) {
             const card = cards.find(c => c.id === id);
             if (!card) return;
+            const kanaText = [card.lastNameKana, card.firstNameKana].filter(Boolean).join(' ');
 
             detailContent.innerHTML = `
                 <div class="flex items-start justify-between gap-2">
                     <div>
                         <p class="text-xs font-semibold text-brand-600">${escapeHtml(card.company || '')}</p>
+                        ${kanaText ? `<p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(kanaText)}</p>` : ''}
                         <h3 class="text-xl font-bold text-slate-900 mt-0.5">${escapeHtml(card.name)}</h3>
                         <p class="text-sm text-slate-500">${escapeHtml(card.title || '')}</p>
                     </div>
@@ -583,6 +602,8 @@
             if (!card) return;
             document.getElementById('cardId').value = card.id;
             document.getElementById('inputName').value = card.name || '';
+            document.getElementById('inputLastNameKana').value = card.lastNameKana || '';
+            document.getElementById('inputFirstNameKana').value = card.firstNameKana || '';
             document.getElementById('inputCompany').value = card.company || '';
             document.getElementById('inputTitle').value = card.title || '';
             document.getElementById('inputEmail').value = card.email || '';
@@ -622,6 +643,8 @@
             const cardData = {
                 id: id || ('card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
                 name,
+                lastNameKana: document.getElementById('inputLastNameKana').value.trim(),
+                firstNameKana: document.getElementById('inputFirstNameKana').value.trim(),
                 company: document.getElementById('inputCompany').value.trim(),
                 title: document.getElementById('inputTitle').value.trim(),
                 email: document.getElementById('inputEmail').value.trim(),
@@ -902,17 +925,17 @@
             ocrLoading.classList.remove('hidden');
             try {
                 const base64Data = dataUrl.split(',')[1];
-                const prompt = `この画像から名刺の文字情報と、名刺の紙そのものの4つの角の正規化座標（画像左上を0,0、右下を1000,1000とする座標）をJSONで返してください。
-
-【重要：四隅座標（corners）のルール】
-- 周囲の背景（机、床、手、他の物体、黒い余白など）は絶対に含めないでください。
-- 名刺の紙の外周の4つの角（左上・右上・右下・左下）を正確に検出してください。
-- 画像全体を囲む (0,0)-(1000,1000) をそのまま返さないでください。
-- 文字が斜めにデザインされていても、座標は「名刺の紙の四隅」を返してください。
+【重要：フリガナ（lastNameKana / firstNameKana）のルール】
+- 全角カタカナで出力してください。
+- 「嶋　宏治」のように苗字と名前の間に空白がある場合は、lastNameKana="シマ", firstNameKana="コウジ" のように分けてください。
+- 「名　刺　太　郎」のようにすべての文字の間に空白がある場合は、全体を苗字として扱い、lastNameKana="メイシタロウ", firstNameKana="" としてください。
+- 空白がない場合も、明らかに苗字と名前が判断できれば分け、判断できない場合は全体を lastNameKana に入れて firstNameKana は空にしてください。
 
 必ず以下のJSON形式のみを出力してください。
 {
   "name": "氏名",
+  "lastNameKana": "苗字フリガナ（カタカナ）",
+  "firstNameKana": "名前フリガナ（カタカナ）",
   "company": "会社名",
   "title": "部署・役職",
   "email": "メールアドレス",
@@ -958,6 +981,8 @@
                 const parsed = JSON.parse(text);
 
                 if (parsed.name) document.getElementById('inputName').value = parsed.name;
+                if (parsed.lastNameKana) document.getElementById('inputLastNameKana').value = parsed.lastNameKana;
+                if (parsed.firstNameKana) document.getElementById('inputFirstNameKana').value = parsed.firstNameKana;
                 if (parsed.company) document.getElementById('inputCompany').value = parsed.company;
                 if (parsed.title) document.getElementById('inputTitle').value = parsed.title;
                 if (parsed.email) document.getElementById('inputEmail').value = parsed.email;
@@ -999,9 +1024,9 @@
                 showToast('出力する名刺がありません');
                 return;
             }
-            const headers = ['氏名', '会社名', '部署・役職', 'メールアドレス', '電話番号', '住所', 'メモ'];
+            const headers = ['氏名', '苗字フリガナ', '名前フリガナ', '会社名', '部署・役職', 'メールアドレス', '電話番号', '住所', 'メモ'];
             const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
-            const rows = cards.map(c => [c.name, c.company, c.title, c.email, c.phone, c.address, c.notes].map(esc).join(','));
+            const rows = cards.map(c => [c.name, c.lastNameKana, c.firstNameKana, c.company, c.title, c.email, c.phone, c.address, c.notes].map(esc).join(','));
             const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
